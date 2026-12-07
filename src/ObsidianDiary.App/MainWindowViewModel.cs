@@ -127,6 +127,7 @@ internal sealed class MainWindowViewModel : ObservableObject
         }
         catch (Exception exception)
         {
+            AppLog.Write(exception, "Load diary failed");
             ErrorMessage = exception.Message;
             Modules.Clear();
             _isEmptyNote = true;
@@ -152,6 +153,7 @@ internal sealed class MainWindowViewModel : ObservableObject
         }
         catch (Exception exception)
         {
+            AppLog.Write(exception, "Save diary body failed");
             module.SetError(exception.Message);
             ErrorMessage = exception.Message;
         }
@@ -190,6 +192,7 @@ internal sealed class MainWindowViewModel : ObservableObject
         }
         catch (Exception exception)
         {
+            AppLog.Write(exception, "Save diary title failed");
             module.ResetTitle(original);
             module.SetError(exception.Message);
             ErrorMessage = exception.Message;
@@ -217,6 +220,7 @@ internal sealed class MainWindowViewModel : ObservableObject
         }
         catch (Exception exception)
         {
+            AppLog.Write(exception, "Save diary title level failed");
             module.Level = original;
             module.SetError(exception.Message);
             ErrorMessage = exception.Message;
@@ -232,6 +236,7 @@ internal sealed class MainWindowViewModel : ObservableObject
         }
         catch (Exception exception)
         {
+            AppLog.Write(exception, "Delete diary title failed");
             ErrorMessage = exception.Message;
         }
     }
@@ -250,6 +255,7 @@ internal sealed class MainWindowViewModel : ObservableObject
         }
         catch (Exception exception)
         {
+            AppLog.Write(exception, "Add diary title failed");
             ErrorMessage = exception.Message;
         }
     }

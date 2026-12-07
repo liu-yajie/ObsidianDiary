@@ -52,7 +52,20 @@ public static class TextFileCodec
                 await writer.FlushAsync(cancellationToken);
                 stream.Flush(true);
             }
-            File.Move(temp, path, overwrite: true);
+            try
+            {
+                File.Move(temp, path, overwrite: true);
+            }
+            catch (UnauthorizedAccessException) when (File.Exists(path))
+            {
+                // Cloud file providers can deny replace-by-rename while still
+                // allowing the existing target to be overwritten in place.
+                File.Copy(temp, path, overwrite: true);
+            }
+            catch (IOException) when (File.Exists(path))
+            {
+                File.Copy(temp, path, overwrite: true);
+            }
         }
         finally
         {
