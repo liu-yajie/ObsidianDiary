@@ -1,0 +1,74 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="ObsidianDiary.App.DiaryCalendar"
+             Width="276">
+  <Border Background="{StaticResource SurfaceBrush}"
+          BorderBrush="{StaticResource DividerBrush}"
+          BorderThickness="1"
+          CornerRadius="10"
+          Padding="12">
+    <StackPanel Spacing="8">
+      <Grid ColumnDefinitions="36,*,36">
+        <Button Classes="icon"
+                Content="‹"
+                Click="OnPreviousMonth"
+                AutomationProperties.Name="上个月" />
+        <TextBlock x:Name="MonthLabel"
+                   Grid.Column="1"
+                   FontWeight="SemiBold"
+                   HorizontalAlignment="Center"
+                   VerticalAlignment="Center" />
+        <Button x:Name="NextMonthButton"
+                Grid.Column="2"
+                Classes="icon"
+                Content="›"
+                Click="OnNextMonth"
+                AutomationProperties.Name="下个月" />
+      </Grid>
+      <UniformGrid Columns="7">
+        <TextBlock Text="一" Classes="muted" HorizontalAlignment="Center" />
+        <TextBlock Text="二" Classes="muted" HorizontalAlignment="Center" />
+        <TextBlock Text="三" Classes="muted" HorizontalAlignment="Center" />
+        <TextBlock Text="四" Classes="muted" HorizontalAlignment="Center" />
+        <TextBlock Text="五" Classes="muted" HorizontalAlignment="Center" />
+        <TextBlock Text="六" Classes="muted" HorizontalAlignment="Center" />
+        <TextBlock Text="日" Classes="muted" HorizontalAlignment="Center" />
+      </UniformGrid>
+      <ItemsControl x:Name="DayItems">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <UniformGrid Columns="7" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Button Classes="calendar-day"
+                    Classes.outside="{Binding IsOutsideMonth}"
+                    Classes.selected="{Binding IsSelected}"
+                    Classes.today="{Binding IsToday}"
+                    Classes.future="{Binding IsFuture}"
+                    IsEnabled="{Binding !IsFuture}"
+                    Tag="{Binding Date}"
+                    Click="OnDayClick"
+                    AutomationProperties.Name="{Binding AccessibleName}">
+              <Grid RowDefinitions="*,4">
+                <TextBlock Text="{Binding DayNumber}"
+                           Classes="calendar-day-number"
+                           Classes.selected="{Binding IsSelected}"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center" />
+                <Ellipse Grid.Row="1"
+                         Classes="calendar-entry"
+                         Classes.selected="{Binding IsSelected}"
+                         Width="4"
+                         Height="4"
+                         IsVisible="{Binding HasEntry}"
+                         HorizontalAlignment="Center" />
+              </Grid>
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+  </Border>
+</UserControl>

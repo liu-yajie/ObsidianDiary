@@ -1,0 +1,57 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="ObsidianDiary.App.QuickThoughtWindow"
+        Title="碎碎念"
+        Width="540"
+        Height="300"
+        MinWidth="420"
+        MinHeight="240"
+        Topmost="True"
+        WindowStartupLocation="CenterScreen">
+  <Grid Margin="24"
+        RowDefinitions="Auto,*,Auto">
+    <Grid Grid.Row="0"
+          ColumnDefinitions="*,Auto"
+          Margin="0,0,0,14">
+      <StackPanel Spacing="2">
+        <TextBlock Text="碎碎念"
+                   FontSize="22"
+                   FontWeight="SemiBold" />
+        <TextBlock x:Name="DateText"
+                   Classes="secondary"
+                   FontSize="12" />
+      </StackPanel>
+      <Button Grid.Column="1"
+              Classes="icon"
+              Content="×"
+              Click="OnCancelClick"
+              AutomationProperties.Name="关闭" />
+    </Grid>
+
+    <TextBox x:Name="Editor"
+             Grid.Row="1"
+             Classes="field"
+             AcceptsReturn="True"
+             TextWrapping="Wrap"
+             MinHeight="140"
+             AutomationProperties.Name="碎碎念内容" />
+
+    <Grid Grid.Row="2"
+          Margin="0,14,0,0"
+          ColumnDefinitions="*,Auto"
+          ColumnSpacing="12">
+      <StackPanel VerticalAlignment="Center" Spacing="2">
+        <TextBlock Text="Enter 保存 · Shift+Enter 换行 · Esc 关闭"
+                   Classes="muted"
+                   FontSize="12" />
+        <TextBlock x:Name="ErrorText"
+                   Classes="error"
+                   IsVisible="False" />
+      </StackPanel>
+      <Button Grid.Column="1"
+              Classes="primary"
+              Content="保存"
+              Click="OnSaveClick" />
+    </Grid>
+  </Grid>
+</Window>

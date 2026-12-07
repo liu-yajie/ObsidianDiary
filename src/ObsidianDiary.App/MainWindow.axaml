@@ -1,0 +1,241 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:ObsidianDiary.App"
+        x:Class="ObsidianDiary.App.MainWindow"
+        x:Name="Root"
+        Title="Obsidian 日记"
+        Width="920"
+        Height="760"
+        MinWidth="480"
+        MinHeight="360"
+        WindowStartupLocation="CenterScreen">
+  <Grid RowDefinitions="Auto,*">
+    <Border Grid.Row="0"
+            BorderBrush="{StaticResource DividerBrush}"
+            BorderThickness="0,0,0,1"
+            Background="{StaticResource CanvasBrush}">
+      <Grid Height="56"
+            Margin="18,0"
+            ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto">
+        <Button Grid.Column="0"
+                Classes="icon"
+                Content="‹"
+                Command="{Binding PreviousDayCommand}"
+                ToolTip.Tip="前一天"
+                AutomationProperties.Name="前一天" />
+        <StackPanel Grid.Column="1"
+                    Margin="8,0,0,0"
+                    VerticalAlignment="Center">
+          <TextBlock Text="{Binding DateLabel}"
+                     FontSize="18"
+                     FontWeight="SemiBold" />
+          <TextBlock Text="{Binding WeekdayLabel}"
+                     Classes="secondary"
+                     FontSize="12" />
+        </StackPanel>
+        <Button Grid.Column="3"
+                Classes="secondary"
+                Margin="0,0,6,0"
+                Content="今天"
+                Command="{Binding TodayCommand}"
+                IsVisible="{Binding !IsToday}" />
+        <Button Grid.Column="4"
+                Classes="icon"
+                Content="›"
+                Command="{Binding NextDayCommand}"
+                IsEnabled="{Binding CanGoNext}"
+                ToolTip.Tip="后一天"
+                AutomationProperties.Name="后一天" />
+        <Button Grid.Column="5"
+                Classes="secondary"
+                Margin="8,0,6,0"
+                Content="月历"
+                Click="OnCalendarClick" />
+        <Button Grid.Column="6"
+                Classes="secondary"
+                Content="设置"
+                Click="OnSettingsClick" />
+      </Grid>
+    </Border>
+
+    <Grid Grid.Row="1">
+      <ScrollViewer IsVisible="{Binding ShowSetup}"
+                    HorizontalScrollBarVisibility="Disabled">
+        <Border Background="{StaticResource SurfaceBrush}"
+                BorderBrush="{StaticResource DividerBrush}"
+                BorderThickness="1"
+                CornerRadius="12"
+                Padding="40"
+                MaxWidth="560"
+                Margin="24"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center">
+          <StackPanel Spacing="18">
+            <TextBlock Text="连接 Obsidian"
+                       FontSize="28"
+                       FontWeight="SemiBold" />
+            <TextBlock Text="选择一个 Obsidian vault。日记会直接写入其中的 Markdown 文件，不会创建数据库。"
+                       Classes="secondary"
+                       TextWrapping="Wrap"
+                       FontSize="15"
+                       LineHeight="24" />
+            <Button Content="选择 vault 文件夹"
+                    Classes="primary"
+                    HorizontalAlignment="Left"
+                    Click="OnChooseVaultClick" />
+          </StackPanel>
+        </Border>
+      </ScrollViewer>
+
+      <ScrollViewer IsVisible="{Binding ShowEditor}"
+                    HorizontalScrollBarVisibility="Disabled"
+                    VerticalScrollBarVisibility="Auto">
+        <StackPanel MaxWidth="760"
+                    Margin="28,32,28,80"
+                    HorizontalAlignment="Stretch"
+                    Spacing="24">
+          <Border IsVisible="{Binding HasError}"
+                  Background="{StaticResource DangerSurfaceBrush}"
+                  BorderBrush="{StaticResource DangerBorderBrush}"
+                  BorderThickness="1"
+                  CornerRadius="8"
+                  Padding="14,10">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="{Binding ErrorMessage}"
+                         Classes="error"
+                         VerticalAlignment="Center" />
+              <Button Grid.Column="1"
+                      Classes="icon"
+                      Content="×"
+                      Command="{Binding DismissErrorCommand}"
+                      AutomationProperties.Name="关闭错误提示" />
+            </Grid>
+          </Border>
+
+          <StackPanel IsVisible="{Binding ShowEmptyState}"
+                      Spacing="12"
+                      Margin="0,32,0,16">
+            <TextBlock Text="{Binding EmptyTitle}"
+                       FontSize="24"
+                       FontWeight="SemiBold" />
+            <TextBlock Text="{Binding EmptyDescription}"
+                       Classes="secondary"
+                       FontSize="15" />
+            <Button Content="创建这篇日记"
+                    Classes="primary"
+                    HorizontalAlignment="Left"
+                    Command="{Binding CreateTodayCommand}" />
+          </StackPanel>
+
+          <ItemsControl ItemsSource="{Binding Modules}"
+                        HorizontalAlignment="Stretch">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <StackPanel Margin="0,0,0,32"
+                            Spacing="8"
+                            HorizontalAlignment="Stretch">
+                  <Grid IsVisible="{Binding ShowHeading}"
+                        ColumnDefinitions="Auto,*,36">
+                    <TextBlock Text="{Binding LevelLabel}"
+                               Width="32"
+                               Classes="muted"
+                               FontFamily="Cascadia Mono, Consolas"
+                               FontSize="12"
+                               VerticalAlignment="Center" />
+                    <TextBox Grid.Column="1"
+                             Classes="heading"
+                             Text="{Binding Title, Mode=TwoWay}"
+                             FontSize="{Binding TitleFontSize}"
+                             local:EnterKeyCommand.Command="{Binding CommitTitleCommand}"
+                             LostFocus="OnHeadingLostFocus"
+                             AutomationProperties.Name="标题" />
+                    <Button Grid.Column="2"
+                            Classes="more"
+                            Content="⋯"
+                            Click="OnModuleMenuClick"
+                            ToolTip.Tip="模块操作"
+                            AutomationProperties.Name="模块操作" />
+                  </Grid>
+
+                  <TextBox Classes="body"
+                           Text="{Binding Body, Mode=TwoWay}"
+                           IsVisible="{Binding ShowRegularBody}"
+                           MinHeight="64"
+                           LostFocus="OnBodyLostFocus"
+                           AutomationProperties.Name="模块正文" />
+
+                  <Grid IsVisible="{Binding ShowQuickThoughts}"
+                        RowDefinitions="Auto,Auto"
+                        RowSpacing="10">
+                    <ItemsControl Grid.Row="0"
+                                  ItemsSource="{Binding QuickThoughts}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                          <Grid ColumnDefinitions="76,*,36"
+                                Margin="0,0,0,6">
+                            <TextBox Classes="body"
+                                     Text="{Binding Time, Mode=TwoWay}"
+                                     IsVisible="{Binding IsStructured}"
+                                     FontFamily="Cascadia Mono, Consolas"
+                                     FontSize="13"
+                                     Foreground="{StaticResource TextSecondaryBrush}"
+                                     MaxLength="5"
+                                     AutomationProperties.Name="时间" />
+                            <TextBox Grid.Column="1"
+                                     Classes="body"
+                                     Text="{Binding Text, Mode=TwoWay}"
+                                     MinHeight="34"
+                                     Margin="4,0,4,0"
+                                     AutomationProperties.Name="碎碎念正文" />
+                            <Button Grid.Column="2"
+                                    Classes="icon quick-delete"
+                                    Content="×"
+                                    Command="{Binding $parent[ItemsControl].DataContext.RemoveQuickThoughtCommand}"
+                                    CommandParameter="{Binding}"
+                                    ToolTip.Tip="删除这条碎碎念"
+                                    AutomationProperties.Name="删除这条碎碎念" />
+                          </Grid>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <Grid Grid.Row="1"
+                          ColumnDefinitions="*,Auto">
+                      <TextBox Classes="body"
+                               Text="{Binding NewQuickThought, Mode=TwoWay}"
+                               PlaceholderText="写一条碎碎念"
+                               MinHeight="38"
+                               local:EnterKeyCommand.Command="{Binding AddQuickThoughtCommand}"
+                               AutomationProperties.Name="新增碎碎念" />
+                      <Button Grid.Column="1"
+                              Content="添加"
+                              Margin="8,0,0,0"
+                              Command="{Binding AddQuickThoughtCommand}" />
+                    </Grid>
+                  </Grid>
+
+                  <TextBlock Text="{Binding ErrorText}"
+                             Classes="error"
+                             IsVisible="{Binding HasError}" />
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <Button Content="+ 新增标题"
+                  Classes="secondary"
+                  HorizontalAlignment="Left"
+                  Command="{Binding AddTopLevelHeadingCommand}" />
+        </StackPanel>
+      </ScrollViewer>
+
+      <Border Classes="toast"
+              HorizontalAlignment="Right"
+              VerticalAlignment="Bottom"
+              Margin="0,0,24,24"
+              IsVisible="{Binding HasStatus}">
+        <TextBlock Text="{Binding StatusMessage}" />
+      </Border>
+    </Grid>
+  </Grid>
+</Window>
