@@ -3,9 +3,9 @@
         x:Class="ObsidianDiary.App.SettingsWindow"
         Title="设置"
         Width="660"
-        Height="720"
+        Height="620"
         MinWidth="520"
-        MinHeight="560"
+        MinHeight="480"
         WindowStartupLocation="CenterOwner">
   <Grid RowDefinitions="*,Auto">
     <ScrollViewer Grid.Row="0"
@@ -13,61 +13,45 @@
       <StackPanel MaxWidth="620"
                   Margin="28,28,28,36"
                   Spacing="28">
-        <StackPanel Spacing="4">
-          <TextBlock Text="设置"
-                     FontSize="28"
-                     FontWeight="SemiBold" />
-          <TextBlock Text="日记内容只保存在你选择的 Obsidian 文件夹中。"
-                     Classes="secondary" />
-        </StackPanel>
-
         <StackPanel Spacing="10">
-          <TextBlock Text="OBSIDIAN" Classes="label" />
-          <TextBlock Text="Vault 根目录" Classes="secondary" FontSize="12" />
+          <TextBlock Text="Obsidian Vault" Classes="label" />
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
             <TextBox x:Name="VaultPathBox"
                      Classes="field"
-                     PlaceholderText="选择包含 .obsidian 的文件夹" />
+                     PlaceholderText="Vault 路径" />
             <Button Grid.Column="1"
                     Classes="secondary"
                     Content="选择"
                     Click="OnBrowseVaultClick" />
           </Grid>
-          <TextBlock Text="日记基础目录（相对 vault）"
+          <TextBlock Text="日记目录"
                      Classes="secondary"
                      FontSize="12"
                      Margin="0,8,0,0" />
           <TextBox x:Name="DailyFolderBox"
                    Classes="field"
                    PlaceholderText="01每日记录" />
-          <TextBlock Text="实际路径：Vault\日记目录\YYYY\YYYY-MM-DD.md"
-                     Classes="muted"
-                     FontSize="12" />
         </StackPanel>
 
         <Border Height="1" Background="{StaticResource DividerBrush}" />
 
         <StackPanel Spacing="10">
-          <TextBlock Text="快速输入" Classes="label" />
-          <TextBlock Text="全局快捷键" Classes="secondary" FontSize="12" />
+          <TextBlock Text="软件快捷键" Classes="label" />
+          <TextBox x:Name="MainWindowHotkeyBox"
+                   Classes="field"
+                   PlaceholderText="Ctrl+Shift+Space" />
+          <TextBlock Text="碎碎念快捷键"
+                     Classes="label"
+                     Margin="0,4,0,0" />
           <TextBox x:Name="HotkeyBox"
                    Classes="field"
-                   PlaceholderText="Ctrl+Alt+J" />
-          <TextBlock Text="支持 Ctrl、Alt、Shift、Win 与字母、数字、空格或 F1-F24 组合。"
-                     Classes="muted"
-                     FontSize="12" />
+                   PlaceholderText="Ctrl+Shift+D" />
         </StackPanel>
 
         <Border Height="1" Background="{StaticResource DividerBrush}" />
 
-        <StackPanel Spacing="10">
-          <TextBlock Text="启动" Classes="label" />
-          <CheckBox x:Name="StartWithWindowsBox"
-                    Content="登录 Windows 时在托盘启动" />
-          <TextBlock Text="关闭主窗口时始终隐藏到托盘。"
-                     Classes="muted"
-                     FontSize="12" />
-        </StackPanel>
+        <CheckBox x:Name="StartWithWindowsBox"
+                  Content="开机启动" />
 
         <Border Height="1" Background="{StaticResource DividerBrush}" />
 
@@ -89,21 +73,8 @@
                        LineHeight="22"
                        TextWrapping="Wrap" />
           </Border>
-          <TextBlock Text="默认模板只保存标题层级。请在日记模块菜单中添加或移除标题。"
-                     Classes="muted"
-                     FontSize="12" />
         </StackPanel>
 
-        <Border Height="1" Background="{StaticResource DividerBrush}" />
-
-        <StackPanel Spacing="6">
-          <TextBlock Text="关于" Classes="label" />
-          <TextBlock Text="Obsidian 日记 0.1.0"
-                     Classes="secondary" />
-          <TextBlock Text="与 Obsidian 官方无隶属关系。"
-                     Classes="muted"
-                     FontSize="12" />
-        </StackPanel>
       </StackPanel>
     </ScrollViewer>
 

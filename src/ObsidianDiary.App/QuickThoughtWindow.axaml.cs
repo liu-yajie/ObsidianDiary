@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -9,6 +10,7 @@ internal sealed partial class QuickThoughtWindow : Window
 {
     private readonly AppServices _services;
     private bool _saving;
+    private bool _closeOnDeactivate;
 
     public event EventHandler? Saved;
 
@@ -17,12 +19,22 @@ internal sealed partial class QuickThoughtWindow : Window
         _services = services;
         InitializeComponent();
         Icon = ApplicationIconFactory.Create();
-        DateText.Text = DateTime.Now.ToString("yyyy年M月d日 dddd");
         Editor.AddHandler(
             KeyDownEvent,
             OnEditorKeyDown,
             RoutingStrategies.Tunnel);
-        Opened += async (_, _) => await FocusEditorAsync();
+        Opened += async (_, _) =>
+        {
+            await FocusEditorAsync();
+            _closeOnDeactivate = true;
+        };
+        Deactivated += (_, _) =>
+        {
+            if (_closeOnDeactivate)
+            {
+                Close();
+            }
+        };
     }
 
     public Task FocusEditorAsync()
@@ -30,6 +42,21 @@ internal sealed partial class QuickThoughtWindow : Window
         Editor.Focus();
         Editor.CaretIndex = Editor.Text?.Length ?? 0;
         return Task.CompletedTask;
+    }
+
+    private void OnDragHandlePointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+        BeginMoveDrag(e);
+    }
+
+    private void OnEditorTextChanged(object? sender, TextChangedEventArgs e)
+    {
+        InputFrame.Classes.Set("invalid", false);
+        ToolTip.SetTip(Editor, null);
     }
 
     private async void OnEditorKeyDown(object? sender, KeyEventArgs e)
@@ -47,9 +74,6 @@ internal sealed partial class QuickThoughtWindow : Window
         }
     }
 
-    private async void OnSaveClick(object? sender, RoutedEventArgs e) =>
-        await SaveAsync();
-
     private async Task SaveAsync()
     {
         if (_saving)
@@ -59,14 +83,14 @@ internal sealed partial class QuickThoughtWindow : Window
         var text = Editor.Text?.Trim() ?? string.Empty;
         if (text.Length == 0)
         {
-            ErrorText.Text = "请输入内容。";
-            ErrorText.IsVisible = true;
+            InputFrame.Classes.Set("invalid", true);
             Editor.Focus();
             return;
         }
 
         _saving = true;
-        ErrorText.IsVisible = false;
+        InputFrame.Classes.Set("invalid", false);
+        ToolTip.SetTip(Editor, null);
         try
         {
             await _services.Diary.AppendQuickThoughtAsync(
@@ -78,8 +102,9 @@ internal sealed partial class QuickThoughtWindow : Window
         }
         catch (Exception exception)
         {
-            ErrorText.Text = exception.Message;
-            ErrorText.IsVisible = true;
+            AppLog.Write(exception, "Quick thought save failed");
+            InputFrame.Classes.Set("invalid", true);
+            ToolTip.SetTip(Editor, exception.Message);
             Editor.Focus();
         }
         finally
@@ -87,6 +112,4 @@ internal sealed partial class QuickThoughtWindow : Window
             _saving = false;
         }
     }
-
-    private void OnCancelClick(object? sender, RoutedEventArgs e) => Close();
 }

@@ -21,6 +21,7 @@ internal sealed partial class SettingsWindow : Window
             .ToList();
         VaultPathBox.Text = settings.VaultPath;
         DailyFolderBox.Text = settings.DailyFolder;
+        MainWindowHotkeyBox.Text = settings.MainWindowHotkey;
         HotkeyBox.Text = settings.QuickCaptureHotkey;
         StartWithWindowsBox.IsChecked = settings.StartWithWindows;
         UpdateTemplatePreview();
@@ -48,6 +49,7 @@ internal sealed partial class SettingsWindow : Window
             var settings = _services.Settings.Clone();
             settings.VaultPath = (VaultPathBox.Text ?? string.Empty).Trim();
             settings.DailyFolder = (DailyFolderBox.Text ?? string.Empty).Trim();
+            settings.MainWindowHotkey = (MainWindowHotkeyBox.Text ?? string.Empty).Trim();
             settings.QuickCaptureHotkey = (HotkeyBox.Text ?? string.Empty).Trim();
             settings.StartWithWindows = StartWithWindowsBox.IsChecked == true;
             settings.Template = _template
@@ -70,12 +72,19 @@ internal sealed partial class SettingsWindow : Window
                     DateOnly.FromDateTime(DateTime.Today));
             }
 
-            _ = HotkeyGesture.Parse(settings.QuickCaptureHotkey);
+            var mainHotkey = HotkeyGesture.Parse(settings.MainWindowHotkey);
+            var quickHotkey = HotkeyGesture.Parse(settings.QuickCaptureHotkey);
+            if (mainHotkey.Modifiers == quickHotkey.Modifiers
+                && mainHotkey.VirtualKey == quickHotkey.VirtualKey)
+            {
+                throw new InvalidOperationException("两个快捷键不能相同。");
+            }
             _services.SaveSettings(settings);
             Close();
         }
         catch (Exception exception)
         {
+            AppLog.Write(exception, "Settings save failed");
             ErrorText.Text = exception.Message;
             ErrorText.IsVisible = true;
         }

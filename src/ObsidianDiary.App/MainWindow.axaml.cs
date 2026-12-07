@@ -39,6 +39,7 @@ internal sealed partial class MainWindow : Window
         _viewModel = new MainWindowViewModel(services);
         DataContext = _viewModel;
         Icon = ApplicationIconFactory.Create();
+        ApplyPinState();
         Closing += OnClosing;
         Opened += async (_, _) =>
         {
@@ -69,6 +70,55 @@ internal sealed partial class MainWindow : Window
     public Task RefreshTodayFromQuickCaptureAsync() =>
         _viewModel.LoadDateAsync(MainWindowViewModel.Today);
 
+    private void OnTitleBarPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
+        if (e.ClickCount == 2)
+        {
+            ToggleMaximized();
+            e.Handled = true;
+            return;
+        }
+
+        BeginMoveDrag(e);
+    }
+
+    private void OnPinClick(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            _services.SaveWindowPinned(!Topmost);
+            ApplyPinState();
+        }
+        catch (Exception exception)
+        {
+            _viewModel.ReportError(exception.Message);
+        }
+    }
+
+    private void OnMinimizeClick(object? sender, RoutedEventArgs e) =>
+        WindowState = WindowState.Minimized;
+
+    private void OnMaximizeClick(object? sender, RoutedEventArgs e) =>
+        ToggleMaximized();
+
+    private void OnCloseClick(object? sender, RoutedEventArgs e) => Close();
+
+    private void ToggleMaximized() =>
+        WindowState = WindowState == WindowState.Maximized
+            ? WindowState.Normal
+            : WindowState.Maximized;
+
+    private void ApplyPinState()
+    {
+        Topmost = _services.Settings.PinWindowOnTop;
+        ToolTip.SetTip(PinButton, Topmost ? "取消置顶" : "置顶窗口");
+    }
+
     private void OnClosing(object? sender, WindowClosingEventArgs e)
     {
         if (_allowClose)
@@ -84,6 +134,38 @@ internal sealed partial class MainWindow : Window
         if (Application.Current is App app)
         {
             await app.OpenSettingsAsync();
+        }
+    }
+
+    private void OnBeginQuickThoughtClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: DiaryModuleViewModel module } button)
+        {
+            return;
+        }
+        module.BeginQuickThought();
+        if (button.Parent is StackPanel panel
+            && panel.Children.OfType<TextBox>().FirstOrDefault() is { } editor)
+        {
+            Dispatcher.UIThread.Post(() => editor.Focus());
+        }
+    }
+
+    private void OnInlineQuickThoughtKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape
+            && sender is TextBox { DataContext: DiaryModuleViewModel module })
+        {
+            module.CancelQuickThought();
+            e.Handled = true;
+        }
+    }
+
+    private void OnInlineQuickThoughtLostFocus(object? sender, RoutedEventArgs e)
+    {
+        if (sender is TextBox { DataContext: DiaryModuleViewModel module })
+        {
+            module.CancelQuickThoughtIfEmpty();
         }
     }
 
@@ -180,14 +262,8 @@ internal sealed partial class MainWindow : Window
             menu.Items.Add(new Separator());
             AddMenuItem(
                 menu,
-                "删除标题（正文保留）",
-                async () =>
-                {
-                    if (await ConfirmHeadingDeleteAsync(module))
-                    {
-                        await _viewModel.DeleteHeadingAsync(module);
-                    }
-                },
+                "删除标题",
+                async () => await _viewModel.DeleteHeadingAsync(module),
                 danger: true);
         }
 
@@ -229,73 +305,4 @@ internal sealed partial class MainWindow : Window
         menu.Items.Add(item);
     }
 
-    private async Task<bool> ConfirmHeadingDeleteAsync(DiaryModuleViewModel module)
-    {
-        var dialog = new Window
-        {
-            Title = "删除标题",
-            Width = 420,
-            Height = 220,
-            CanResize = false,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = CreateConfirmContent(module.Title, out var confirm, out var cancel)
-        };
-        var result = false;
-        confirm.Click += (_, _) =>
-        {
-            result = true;
-            dialog.Close();
-        };
-        cancel.Click += (_, _) => dialog.Close();
-        await dialog.ShowDialog(this);
-        return result;
-    }
-
-    private static Control CreateConfirmContent(
-        string title,
-        out Button confirm,
-        out Button cancel)
-    {
-        confirm = new Button
-        {
-            Content = "删除标题",
-            Classes = { "primary" }
-        };
-        cancel = new Button
-        {
-            Content = "取消",
-            Classes = { "secondary" }
-        };
-        return new Border
-        {
-            Padding = new Avalonia.Thickness(24),
-            Child = new StackPanel
-            {
-                Spacing = 18,
-                Children =
-                {
-                    new TextBlock
-                    {
-                        Text = $"删除“{title}”这个标题？",
-                        FontSize = 20,
-                        FontWeight = Avalonia.Media.FontWeight.SemiBold,
-                        TextWrapping = Avalonia.Media.TextWrapping.Wrap
-                    },
-                    new TextBlock
-                    {
-                        Text = "标题下的正文和子标题都会保留，并归入上一个有效标题。",
-                        TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-                        Classes = { "secondary" }
-                    },
-                    new StackPanel
-                    {
-                        Orientation = Avalonia.Layout.Orientation.Horizontal,
-                        Spacing = 8,
-                        HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right,
-                        Children = { cancel, confirm }
-                    }
-                }
-            }
-        };
-    }
 }

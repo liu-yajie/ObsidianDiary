@@ -9,20 +9,19 @@ internal sealed class DiaryModuleViewModel : ObservableObject
     private readonly Action<DiaryModuleViewModel> _scheduleBodySave;
     private readonly Func<DiaryModuleViewModel, Task> _commitTitle;
     private readonly Func<DiaryModuleViewModel, int, Task> _changeLevel;
-    private readonly Action<DiaryModuleViewModel, bool> _insertHeading;
     private string _title;
     private string _body;
     private int _level;
     private bool _loading;
     private string _newQuickThought = string.Empty;
+    private bool _isAddingQuickThought;
 
     public DiaryModuleViewModel(
         DiarySection section,
         string editorBody,
         Action<DiaryModuleViewModel> scheduleBodySave,
         Func<DiaryModuleViewModel, Task> commitTitle,
-        Func<DiaryModuleViewModel, int, Task> changeLevel,
-        Action<DiaryModuleViewModel, bool> insertHeading)
+        Func<DiaryModuleViewModel, int, Task> changeLevel)
     {
         Identity = section.Identity;
         IsPreamble = section.IsPreamble;
@@ -33,12 +32,9 @@ internal sealed class DiaryModuleViewModel : ObservableObject
         _scheduleBodySave = scheduleBodySave;
         _commitTitle = commitTitle;
         _changeLevel = changeLevel;
-        _insertHeading = insertHeading;
         QuickThoughts = [];
         AddQuickThoughtCommand = new RelayCommand(AddQuickThought);
         RemoveQuickThoughtCommand = new RelayCommand<QuickThoughtRowViewModel>(RemoveQuickThought);
-        AddSiblingCommand = new RelayCommand(() => _insertHeading(this, false));
-        AddChildCommand = new RelayCommand(() => _insertHeading(this, true));
         CommitTitleCommand = new AsyncRelayCommand(CommitTitleAsync);
         BuildQuickThoughts(section.Body);
     }
@@ -46,15 +42,12 @@ internal sealed class DiaryModuleViewModel : ObservableObject
     public SectionIdentity Identity { get; set; }
     public bool IsPreamble { get; }
     public bool IsQuickThoughts { get; }
-    public bool IsRegular => !IsPreamble && !IsQuickThoughts;
     public bool ShowHeading => !IsPreamble;
     public bool ShowRegularBody => !IsQuickThoughts;
     public bool ShowQuickThoughts => IsQuickThoughts;
     public ObservableCollection<QuickThoughtRowViewModel> QuickThoughts { get; }
     public ICommand AddQuickThoughtCommand { get; }
     public ICommand RemoveQuickThoughtCommand { get; }
-    public ICommand AddSiblingCommand { get; }
-    public ICommand AddChildCommand { get; }
     public ICommand CommitTitleCommand { get; }
     public string ErrorText { get; private set; } = string.Empty;
     public bool HasError => ErrorText.Length > 0;
@@ -62,17 +55,8 @@ internal sealed class DiaryModuleViewModel : ObservableObject
     public string Title
     {
         get => _title;
-        set
-        {
-            if (SetProperty(ref _title, value))
-            {
-                OnPropertyChanged(nameof(DisplayTitle));
-            }
-        }
+        set => SetProperty(ref _title, value);
     }
-
-    public string DisplayTitle =>
-        string.IsNullOrWhiteSpace(Title) ? "未命名标题" : Title;
 
     public string Body
     {
@@ -112,6 +96,12 @@ internal sealed class DiaryModuleViewModel : ObservableObject
     {
         get => _newQuickThought;
         set => SetProperty(ref _newQuickThought, value);
+    }
+
+    public bool IsAddingQuickThought
+    {
+        get => _isAddingQuickThought;
+        private set => SetProperty(ref _isAddingQuickThought, value);
     }
 
     public void SetError(string error)
@@ -164,6 +154,22 @@ internal sealed class DiaryModuleViewModel : ObservableObject
         await Task.CompletedTask;
     }
 
+    public void BeginQuickThought() => IsAddingQuickThought = true;
+
+    public void CancelQuickThought()
+    {
+        NewQuickThought = string.Empty;
+        IsAddingQuickThought = false;
+    }
+
+    public void CancelQuickThoughtIfEmpty()
+    {
+        if (string.IsNullOrWhiteSpace(NewQuickThought))
+        {
+            CancelQuickThought();
+        }
+    }
+
     private void AddQuickThought()
     {
         var text = NewQuickThought.TrimEnd();
@@ -173,7 +179,8 @@ internal sealed class DiaryModuleViewModel : ObservableObject
         }
         QuickThoughts.Add(new QuickThoughtRowViewModel(
             new QuickThoughtEntry(DateTime.Now.ToString("HH:mm"), text, text),
-            OnQuickThoughtChanged));
+            OnQuickThoughtChanged,
+            RemoveQuickThought));
         NewQuickThought = string.Empty;
         OnQuickThoughtChanged();
     }
@@ -192,7 +199,10 @@ internal sealed class DiaryModuleViewModel : ObservableObject
             QuickThoughts.Clear();
             foreach (var entry in QuickThoughtMarkdown.Parse(body))
             {
-                QuickThoughts.Add(new QuickThoughtRowViewModel(entry, OnQuickThoughtChanged));
+                QuickThoughts.Add(new QuickThoughtRowViewModel(
+                    entry,
+                    OnQuickThoughtChanged,
+                    RemoveQuickThought));
             }
         }
         finally

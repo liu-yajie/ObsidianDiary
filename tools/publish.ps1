@@ -11,6 +11,11 @@ dotnet publish (Join-Path $projectRoot "src\ObsidianDiary.App\ObsidianDiary.App.
     --self-contained false `
     -p:PublishSingleFile=true `
     -p:IncludeNativeLibrariesForSelfExtract=true `
+    -p:DebugType=None `
+    -p:DebugSymbols=false `
     -o $output
+
+Get-ChildItem -LiteralPath $output -Filter "*.pdb" -File |
+    Remove-Item -Force
 
 Write-Host "发布完成：$output\ObsidianDiary.exe"

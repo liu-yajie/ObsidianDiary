@@ -12,6 +12,8 @@ internal sealed class GlobalHotkeyService : IDisposable
 
     private readonly HotkeyGesture _gesture;
     private readonly Action _pressed;
+    private readonly string _className =
+        $"ObsidianJournalHotkey_{Environment.ProcessId}_{Guid.NewGuid():N}";
     private readonly ManualResetEventSlim _ready = new(false);
     private readonly WndProc _windowProcedure;
     private Thread? _thread;
@@ -58,7 +60,7 @@ internal sealed class GlobalHotkeyService : IDisposable
     {
         _threadId = GetCurrentThreadId();
         var instance = GetModuleHandle(null);
-        var className = $"ObsidianJournalHotkey_{Environment.ProcessId}";
+        var className = _className;
         var windowClass = new WindowClass
         {
             Size = (uint)Marshal.SizeOf<WindowClass>(),

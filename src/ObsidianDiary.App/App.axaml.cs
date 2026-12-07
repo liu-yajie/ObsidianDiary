@@ -12,7 +12,8 @@ internal sealed partial class App : Application
     private readonly WindowsStartupService _startupService = new();
     private SingleInstanceCoordinator? _singleInstance;
     private TrayIconService? _tray;
-    private GlobalHotkeyService? _hotkey;
+    private GlobalHotkeyService? _mainHotkey;
+    private GlobalHotkeyService? _quickHotkey;
     private AppServices? _services;
     private MainWindow? _mainWindow;
     private QuickThoughtWindow? _quickWindow;
@@ -39,7 +40,7 @@ internal sealed partial class App : Application
         _services.SettingsChanged += (_, settings) =>
         {
             _startupService.SetEnabled(settings.StartWithWindows);
-            RegisterHotkey();
+            RegisterHotkeys();
             _mainWindow?.RefreshSettings();
         };
 
@@ -50,7 +51,8 @@ internal sealed partial class App : Application
         {
             _quickWindow?.Close();
             _tray?.Dispose();
-            _hotkey?.Dispose();
+            _mainHotkey?.Dispose();
+            _quickHotkey?.Dispose();
             _singleInstance?.Dispose();
         };
 
@@ -64,7 +66,7 @@ internal sealed partial class App : Application
                 _mainWindow?.AllowClose();
                 desktop.Shutdown();
             });
-        RegisterHotkey();
+        RegisterHotkeys();
 
         var startupLaunch = Environment.GetCommandLineArgs()
             .Skip(1)
@@ -103,28 +105,37 @@ internal sealed partial class App : Application
     {
         Dispatcher.UIThread.Post(async () =>
         {
-            if (_services is null)
+            try
             {
-                return;
-            }
-            if (string.IsNullOrWhiteSpace(_services.Settings.VaultPath))
-            {
-                ShowMainWindow();
-                _mainWindow?.ShowSetup();
-                return;
-            }
-            if (_quickWindow is { IsVisible: true })
-            {
+                if (_services is null)
+                {
+                    return;
+                }
+                if (string.IsNullOrWhiteSpace(_services.Settings.VaultPath))
+                {
+                    ShowMainWindow();
+                    _mainWindow?.ShowSetup();
+                    return;
+                }
+                if (_quickWindow is { IsVisible: true })
+                {
+                    _quickWindow.Activate();
+                    await _quickWindow.FocusEditorAsync();
+                    return;
+                }
+                _quickWindow = new QuickThoughtWindow(_services);
+                _quickWindow.Saved += (_, _) =>
+                    _ = _mainWindow?.RefreshTodayFromQuickCaptureAsync();
+                _quickWindow.Closed += (_, _) => _quickWindow = null;
+                _quickWindow.Show();
                 _quickWindow.Activate();
                 await _quickWindow.FocusEditorAsync();
-                return;
             }
-            _quickWindow = new QuickThoughtWindow(_services);
-            _quickWindow.Saved += (_, _) =>
-                _ = _mainWindow?.RefreshTodayFromQuickCaptureAsync();
-            _quickWindow.Closed += (_, _) => _quickWindow = null;
-            _quickWindow.Show();
-            await _quickWindow.FocusEditorAsync();
+            catch (Exception exception)
+            {
+                _quickWindow = null;
+                _mainWindow?.ReportError(exception.Message);
+            }
         });
     }
 
@@ -139,23 +150,33 @@ internal sealed partial class App : Application
         _mainWindow.RefreshSettings();
     }
 
-    private void RegisterHotkey()
+    private void RegisterHotkeys()
     {
-        _hotkey?.Dispose();
-        _hotkey = null;
+        _mainHotkey?.Dispose();
+        _quickHotkey?.Dispose();
+        _mainHotkey = null;
+        _quickHotkey = null;
         if (_services is null)
         {
             return;
         }
         try
         {
-            var gesture = HotkeyGesture.Parse(_services.Settings.QuickCaptureHotkey);
-            _hotkey = new GlobalHotkeyService(gesture, () =>
+            var mainGesture = HotkeyGesture.Parse(_services.Settings.MainWindowHotkey);
+            var quickGesture = HotkeyGesture.Parse(_services.Settings.QuickCaptureHotkey);
+            _mainHotkey = new GlobalHotkeyService(mainGesture, () =>
+                Dispatcher.UIThread.Post(ShowMainWindow));
+            _quickHotkey = new GlobalHotkeyService(quickGesture, () =>
                 Dispatcher.UIThread.Post(ShowQuickThought));
-            var error = _hotkey.Start();
-            if (!string.IsNullOrWhiteSpace(error))
+
+            var errors = new[]
             {
-                _mainWindow?.ReportError(error);
+                _mainHotkey.Start(),
+                _quickHotkey.Start()
+            }.Where(error => !string.IsNullOrWhiteSpace(error)).ToArray();
+            if (errors.Length > 0)
+            {
+                _mainWindow?.ReportError(string.Join(Environment.NewLine, errors));
             }
         }
         catch (Exception exception)

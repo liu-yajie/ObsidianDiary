@@ -1,44 +1,33 @@
 # Obsidian 日记
 
-一个直接编辑 Obsidian 每日笔记的 Windows 桌面工具。日记内容只保存在
-Markdown 文件中，不使用 SQLite，也不进行二次同步。
+一个直接读写 Obsidian 每日 Markdown 笔记的 Windows 桌面工具。日记内容只保存在 vault 中，不使用 SQLite，也不做二次同步。
 
-## 当前状态
+## 当前功能
 
-第一版已完成。已确认需求见 [REQUIREMENTS.md](REQUIREMENTS.md)，
-视觉规则见
-[design-system/obsidian-journal/MASTER.md](design-system/obsidian-journal/MASTER.md)。
-
-已实现：
-
-- 直接读取和写入 Obsidian 每日笔记，不使用 SQLite。
-- 按 Markdown 标题层级显示并原位编辑模块。
-- 默认标题模板、增删和层级调整。
-- 每日碎碎念列表与 `Ctrl+Alt+J` 全局快速输入。
-- 历史日期、月历、托盘、单实例和可选开机启动。
+- 按标题层级显示和编辑 Markdown 日记。
+- 默认模板、标题新增、改名、层级调整和直接删除。
+- 页面内联碎碎念，以及 `Ctrl+Shift+D` 全局快捷输入。
+- `Ctrl+Shift+Space` 呼出主窗口。
+- 历史日期、月历、置顶、托盘、单实例和可选开机启动。
 
 ## 开发
 
 需要 .NET 10 SDK。
 
 ```powershell
+dotnet restore ObsidianDiary.sln
 dotnet build ObsidianDiary.sln
 dotnet run --project tests/ObsidianDiary.Core.Tests
 dotnet run --project src/ObsidianDiary.App
 ```
 
-正式使用前必须先选择一个测试 vault。开发检查禁止连接个人正式日记目录。
+开发检查应使用隔离测试 vault，不要连接个人正式日记目录。
 
-## 发布
+## 验证与发布
 
 ```powershell
+.\tools\verify.ps1
 .\tools\publish.ps1
 ```
 
-发布结果：
-
-```text
-dist\ObsidianDiary\ObsidianDiary.exe
-```
-
-这是依赖本机 .NET 10 Desktop Runtime 的 Windows x64 单文件程序。
+发布结果为 `dist\ObsidianDiary\ObsidianDiary.exe`。该版本依赖本机 .NET 10 Desktop Runtime，Release 发布不包含 PDB 符号文件。

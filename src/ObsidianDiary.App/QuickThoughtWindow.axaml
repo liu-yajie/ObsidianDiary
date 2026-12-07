@@ -2,56 +2,48 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="ObsidianDiary.App.QuickThoughtWindow"
         Title="碎碎念"
-        Width="540"
-        Height="300"
-        MinWidth="420"
-        MinHeight="240"
+        Width="360"
+        Height="50"
+        MinWidth="300"
+        MinHeight="50"
+        CanResize="False"
+        ShowInTaskbar="False"
         Topmost="True"
+        WindowDecorations="None"
+        Background="Transparent"
+        TransparencyLevelHint="Transparent"
         WindowStartupLocation="CenterScreen">
-  <Grid Margin="24"
-        RowDefinitions="Auto,*,Auto">
-    <Grid Grid.Row="0"
-          ColumnDefinitions="*,Auto"
-          Margin="0,0,0,14">
-      <StackPanel Spacing="2">
-        <TextBlock Text="碎碎念"
-                   FontSize="22"
-                   FontWeight="SemiBold" />
-        <TextBlock x:Name="DateText"
-                   Classes="secondary"
-                   FontSize="12" />
-      </StackPanel>
-      <Button Grid.Column="1"
-              Classes="icon"
-              Content="×"
-              Click="OnCancelClick"
-              AutomationProperties.Name="关闭" />
+  <Border x:Name="InputFrame"
+          Background="{StaticResource SurfaceBrush}"
+          BorderBrush="{StaticResource DividerBrush}"
+          BorderThickness="1"
+          CornerRadius="8"
+          Padding="6">
+    <Grid Height="34"
+          VerticalAlignment="Center"
+          ColumnDefinitions="22,*">
+      <Border Grid.Column="0"
+              Background="Transparent"
+              Height="34"
+              Cursor="SizeAll"
+              VerticalAlignment="Center"
+              PointerPressed="OnDragHandlePointerPressed">
+        <Path Width="10"
+              Height="14"
+              HorizontalAlignment="Center"
+              VerticalAlignment="Center"
+              Stretch="Uniform"
+              Fill="{StaticResource TextMutedBrush}"
+              Data="M2,1 H4 V3 H2 Z M8,1 H10 V3 H8 Z M2,6 H4 V8 H2 Z M8,6 H10 V8 H8 Z M2,11 H4 V13 H2 Z M8,11 H10 V13 H8 Z" />
+      </Border>
+      <TextBox x:Name="Editor"
+               Grid.Column="1"
+               Classes="quick-thought-input"
+               Height="34"
+               VerticalContentAlignment="Center"
+               AcceptsReturn="False"
+               TextChanged="OnEditorTextChanged"
+               AutomationProperties.Name="碎碎念内容" />
     </Grid>
-
-    <TextBox x:Name="Editor"
-             Grid.Row="1"
-             Classes="field"
-             AcceptsReturn="True"
-             TextWrapping="Wrap"
-             MinHeight="140"
-             AutomationProperties.Name="碎碎念内容" />
-
-    <Grid Grid.Row="2"
-          Margin="0,14,0,0"
-          ColumnDefinitions="*,Auto"
-          ColumnSpacing="12">
-      <StackPanel VerticalAlignment="Center" Spacing="2">
-        <TextBlock Text="Enter 保存 · Shift+Enter 换行 · Esc 关闭"
-                   Classes="muted"
-                   FontSize="12" />
-        <TextBlock x:Name="ErrorText"
-                   Classes="error"
-                   IsVisible="False" />
-      </StackPanel>
-      <Button Grid.Column="1"
-              Classes="primary"
-              Content="保存"
-              Click="OnSaveClick" />
-    </Grid>
-  </Grid>
+  </Border>
 </Window>

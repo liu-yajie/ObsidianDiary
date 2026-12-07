@@ -11,9 +11,7 @@ internal sealed class MainWindowViewModel : ObservableObject
     private readonly AppServices _services;
     private readonly Dictionary<DiaryModuleViewModel, CancellationTokenSource> _bodySaves = [];
     private DateOnly _selectedDate;
-    private bool _loading;
     private bool _isEmptyNote;
-    private string _statusMessage = string.Empty;
     private string _errorMessage = string.Empty;
 
     public MainWindowViewModel(AppServices services)
@@ -38,21 +36,15 @@ internal sealed class MainWindowViewModel : ObservableObject
     public ICommand CreateTodayCommand { get; }
     public ICommand AddTopLevelHeadingCommand { get; }
     public ICommand DismissErrorCommand { get; }
-    public event Action<string>? ToastRequested;
-    public event Action? SettingsRequested;
 
     public static DateOnly Today => DateOnly.FromDateTime(DateTime.Today);
     public bool HasVault => !string.IsNullOrWhiteSpace(_services.Settings.VaultPath);
     public bool ShowSetup => !HasVault;
     public bool ShowEditor => HasVault;
     public bool IsToday => SelectedDate == Today;
-    public bool IsFuture => SelectedDate > Today;
     public bool CanGoNext => SelectedDate < Today;
     public bool ShowEmptyState => HasVault && _isEmptyNote && Modules.Count == 0;
     public string EmptyTitle => IsToday ? "今天还没有日记" : "这一天还没有日记";
-    public string EmptyDescription => IsToday
-        ? "打开今天会自动创建日记，请检查路径或重试。"
-        : "开始编辑后才会创建这篇历史日记。";
 
     public DateOnly SelectedDate
     {
@@ -66,30 +58,9 @@ internal sealed class MainWindowViewModel : ObservableObject
         }
     }
 
-    public string DateLabel => SelectedDate.ToString("yyyy年M月d日", CultureInfo.GetCultureInfo("zh-CN"));
-
-    public string WeekdayLabel => SelectedDate.ToDateTime(TimeOnly.MinValue)
-        .ToString("dddd", CultureInfo.GetCultureInfo("zh-CN"));
-
-    public bool IsBusy
-    {
-        get => _loading;
-        private set => SetProperty(ref _loading, value);
-    }
-
-    public string StatusMessage
-    {
-        get => _statusMessage;
-        private set
-        {
-            if (SetProperty(ref _statusMessage, value))
-            {
-                OnPropertyChanged(nameof(HasStatus));
-            }
-        }
-    }
-
-    public bool HasStatus => StatusMessage.Length > 0;
+    public string DateLabel => SelectedDate.ToString(
+        "yyyy.MM.dd",
+        CultureInfo.GetCultureInfo("zh-CN"));
 
     public string ErrorMessage
     {
@@ -98,21 +69,16 @@ internal sealed class MainWindowViewModel : ObservableObject
         {
             if (SetProperty(ref _errorMessage, value))
             {
+                if (value.Length > 0)
+                {
+                    AppLog.Write(value);
+                }
                 OnPropertyChanged(nameof(HasError));
             }
         }
     }
 
     public bool HasError => ErrorMessage.Length > 0;
-
-    public string VaultDisplay => string.IsNullOrWhiteSpace(_services.Settings.VaultPath)
-        ? "尚未选择 vault"
-        : _services.Settings.VaultPath;
-
-    public string TemplatePreview => string.Join(
-        Environment.NewLine,
-        _services.Settings.Template.Select(item =>
-            new string('#', item.Level) + " " + item.Text));
 
     public async Task InitializeAsync() =>
         await LoadDateAsync(Today, createIfMissing: true);
@@ -137,7 +103,6 @@ internal sealed class MainWindowViewModel : ObservableObject
             return;
         }
 
-        IsBusy = true;
         ErrorMessage = string.Empty;
         try
         {
@@ -167,13 +132,7 @@ internal sealed class MainWindowViewModel : ObservableObject
             _isEmptyNote = true;
             NotifyShellProperties();
         }
-        finally
-        {
-            IsBusy = false;
-        }
     }
-
-    public void RequestSettings() => SettingsRequested?.Invoke();
 
     public async Task SaveBodyNowAsync(DiaryModuleViewModel module)
     {
@@ -190,7 +149,6 @@ internal sealed class MainWindowViewModel : ObservableObject
                 module.Body);
             module.ClearError();
             ErrorMessage = string.Empty;
-            ShowToast("已保存");
         }
         catch (Exception exception)
         {
@@ -229,7 +187,6 @@ internal sealed class MainWindowViewModel : ObservableObject
             module.ResetTitle(title);
             module.ClearError();
             ErrorMessage = string.Empty;
-            ShowToast("标题已保存");
         }
         catch (Exception exception)
         {
@@ -257,7 +214,6 @@ internal sealed class MainWindowViewModel : ObservableObject
                 module.Level = section.Level;
             }
             ErrorMessage = string.Empty;
-            ShowToast("标题层级已更新");
         }
         catch (Exception exception)
         {
@@ -273,7 +229,6 @@ internal sealed class MainWindowViewModel : ObservableObject
         {
             await _services.Diary.DeleteHeadingAsync(SelectedDate, module.Identity);
             await ReloadAsync();
-            ShowToast("已删除标题，正文已保留");
         }
         catch (Exception exception)
         {
@@ -292,7 +247,6 @@ internal sealed class MainWindowViewModel : ObservableObject
                 "新标题");
             await ReloadAsync();
             ErrorMessage = string.Empty;
-            ShowToast("已新增标题");
         }
         catch (Exception exception)
         {
@@ -318,8 +272,6 @@ internal sealed class MainWindowViewModel : ObservableObject
         }
 
         _services.SaveSettings(settings);
-        OnPropertyChanged(nameof(TemplatePreview));
-        ShowToast(included ? "已加入默认模板" : "已从默认模板移除");
     }
 
     public bool IsInTemplate(DiaryModuleViewModel module) =>
@@ -335,7 +287,6 @@ internal sealed class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(HasVault));
         OnPropertyChanged(nameof(ShowSetup));
         OnPropertyChanged(nameof(ShowEditor));
-        OnPropertyChanged(nameof(VaultDisplay));
         _ = InitializeAsync();
     }
 
@@ -356,8 +307,6 @@ internal sealed class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(HasVault));
         OnPropertyChanged(nameof(ShowSetup));
         OnPropertyChanged(nameof(ShowEditor));
-        OnPropertyChanged(nameof(VaultDisplay));
-        OnPropertyChanged(nameof(TemplatePreview));
         if (HasVault)
         {
             _ = LoadDateAsync(SelectedDate);
@@ -386,8 +335,7 @@ internal sealed class MainWindowViewModel : ObservableObject
             body,
             ScheduleBodySave,
             CommitTitleAsync,
-            ChangeLevelAsync,
-            (module, child) => _ = AddHeadingAsync(module, child));
+            ChangeLevelAsync);
 
     private async Task MoveDaysAsync(int offset)
     {
@@ -448,28 +396,10 @@ internal sealed class MainWindowViewModel : ObservableObject
         }
     }
 
-    private void ShowToast(string message)
-    {
-        StatusMessage = message;
-        ToastRequested?.Invoke(message);
-        _ = ClearToastAsync(message);
-    }
-
-    private async Task ClearToastAsync(string message)
-    {
-        await Task.Delay(3000);
-        if (StatusMessage == message)
-        {
-            StatusMessage = string.Empty;
-        }
-    }
-
     private void NotifyDateProperties()
     {
         OnPropertyChanged(nameof(DateLabel));
-        OnPropertyChanged(nameof(WeekdayLabel));
         OnPropertyChanged(nameof(IsToday));
-        OnPropertyChanged(nameof(IsFuture));
         OnPropertyChanged(nameof(CanGoNext));
         NotifyShellProperties();
     }
@@ -478,7 +408,6 @@ internal sealed class MainWindowViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(ShowEmptyState));
         OnPropertyChanged(nameof(EmptyTitle));
-        OnPropertyChanged(nameof(EmptyDescription));
         OnPropertyChanged(nameof(IsToday));
         OnPropertyChanged(nameof(CanGoNext));
     }

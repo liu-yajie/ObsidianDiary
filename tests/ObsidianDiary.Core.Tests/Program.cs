@@ -14,7 +14,8 @@ var tests = new (string Name, Func<Task> Run)[]
     ("碎碎念保留其他内容", TestQuickThoughts),
     ("CRLF 和新日记模板", TestFileService),
     ("冲突时只覆盖目标模块", TestConflictOverwrite),
-    ("设置规范化", TestSettings)
+    ("设置规范化", TestSettings),
+    ("设置保存与损坏恢复", TestSettingsStore)
 };
 
 var failed = 0;
@@ -342,8 +343,53 @@ static Task TestSettings()
     }.Normalize();
     Equal("日记", settings.DailyFolder);
     Equal(AppSettings.DefaultHotkey, settings.QuickCaptureHotkey);
+    Equal(AppSettings.DefaultMainWindowHotkey, settings.MainWindowHotkey);
+    True(AppSettings.DefaultHotkey == "Ctrl+Shift+D");
+    True(AppSettings.DefaultMainWindowHotkey == "Ctrl+Shift+Space");
+    var migrated = new AppSettings
+    {
+        QuickCaptureHotkey = AppSettings.LegacyDefaultHotkey
+    }.Normalize();
+    Equal(AppSettings.DefaultHotkey, migrated.QuickCaptureHotkey);
     True(settings.Template.Any(item => item.Text == "碎碎念"));
     True(settings.Template.All(item => item.Level is >= 2 and <= 6));
+    return Task.CompletedTask;
+}
+
+static Task TestSettingsStore()
+{
+    var root = Path.Combine(
+        Path.GetTempPath(),
+        "ObsidianDiaryTests",
+        Guid.NewGuid().ToString("N"));
+    var path = Path.Combine(root, "settings.json");
+    try
+    {
+        Directory.CreateDirectory(root);
+        var store = new SettingsStore(path);
+        var settings = AppSettings.CreateDefault();
+        settings.VaultPath = Path.Combine(root, "vault");
+        settings.PinWindowOnTop = true;
+        settings.MainWindowHotkey = "Ctrl+Shift+Space";
+        store.Save(settings);
+
+        var loaded = store.Load();
+        Equal(settings.VaultPath, loaded.VaultPath);
+        True(loaded.PinWindowOnTop);
+        Equal(settings.MainWindowHotkey, loaded.MainWindowHotkey);
+
+        File.WriteAllText(path, "{");
+        var recovered = store.Load();
+        Equal(string.Empty, recovered.VaultPath);
+        Equal(AppSettings.DefaultHotkey, recovered.QuickCaptureHotkey);
+    }
+    finally
+    {
+        if (Directory.Exists(root))
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
     return Task.CompletedTask;
 }
 

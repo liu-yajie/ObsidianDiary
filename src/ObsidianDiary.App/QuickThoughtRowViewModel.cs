@@ -1,3 +1,4 @@
+using System.Windows.Input;
 using ObsidianDiary.Core;
 
 namespace ObsidianDiary.App;
@@ -10,16 +11,19 @@ internal sealed class QuickThoughtRowViewModel : ObservableObject
 
     public QuickThoughtRowViewModel(
         QuickThoughtEntry entry,
-        Action changed)
+        Action changed,
+        Action<QuickThoughtRowViewModel> remove)
     {
         IsStructured = entry.IsStructured;
         _time = entry.Time;
         _text = entry.Text;
         _changed = changed;
+        RemoveCommand = new RelayCommand(() => remove(this));
     }
 
     public bool IsStructured { get; }
     public bool IsUnstructured => !IsStructured;
+    public ICommand RemoveCommand { get; }
 
     public string Time
     {

@@ -25,4 +25,12 @@ internal sealed class AppServices
         _settings = next;
         SettingsChanged?.Invoke(this, next);
     }
+
+    public void SaveWindowPinned(bool pinned)
+    {
+        var next = _settings.Clone();
+        next.PinWindowOnTop = pinned;
+        Store.Save(next);
+        _settings = next;
+    }
 }
