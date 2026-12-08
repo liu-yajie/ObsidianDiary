@@ -25,7 +25,7 @@ public static class TextFileCodec
         return new TextFileData(content, hasBom, DetectNewLine(content));
     }
 
-    public static async Task WriteAtomicAsync(
+    public static async Task WriteAsync(
         string path,
         string content,
         bool writeBom,
@@ -36,43 +36,53 @@ public static class TextFileCodec
         Directory.CreateDirectory(directory);
 
         var encoding = writeBom ? Utf8WithBom : Utf8NoBom;
-        var temp = Path.Combine(directory, $".{Path.GetFileName(path)}.{Guid.NewGuid():N}.tmp");
+        var exists = File.Exists(path);
+        var originalBytes = exists
+            ? await File.ReadAllBytesAsync(path, cancellationToken)
+            : null;
         try
         {
             await using (var stream = new FileStream(
-                             temp,
-                             FileMode.CreateNew,
+                             path,
+                             exists ? FileMode.Open : FileMode.CreateNew,
                              FileAccess.Write,
-                             FileShare.None,
+                             FileShare.ReadWrite | FileShare.Delete,
                              4096,
                              FileOptions.Asynchronous | FileOptions.WriteThrough))
             await using (var writer = new StreamWriter(stream, encoding))
             {
+                if (exists)
+                {
+                    stream.SetLength(0);
+                }
                 await writer.WriteAsync(content.AsMemory(), cancellationToken);
                 await writer.FlushAsync(cancellationToken);
                 stream.Flush(true);
             }
-            try
-            {
-                File.Move(temp, path, overwrite: true);
-            }
-            catch (UnauthorizedAccessException) when (File.Exists(path))
-            {
-                // Cloud file providers can deny replace-by-rename while still
-                // allowing the existing target to be overwritten in place.
-                File.Copy(temp, path, overwrite: true);
-            }
-            catch (IOException) when (File.Exists(path))
-            {
-                File.Copy(temp, path, overwrite: true);
-            }
         }
-        finally
+        catch
         {
-            if (File.Exists(temp))
+            if (originalBytes is not null)
             {
-                File.Delete(temp);
+                try
+                {
+                    await using var restore = new FileStream(
+                        path,
+                        FileMode.Open,
+                        FileAccess.Write,
+                        FileShare.ReadWrite | FileShare.Delete,
+                        4096,
+                        FileOptions.Asynchronous | FileOptions.WriteThrough);
+                    restore.SetLength(0);
+                    await restore.WriteAsync(originalBytes, cancellationToken);
+                    restore.Flush(true);
+                }
+                catch
+                {
+                    // Preserve the original write exception.
+                }
             }
+            throw;
         }
     }
 

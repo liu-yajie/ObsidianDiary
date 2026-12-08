@@ -1,3 +1,4 @@
+using System.Text;
 using ObsidianDiary.Core;
 
 var tests = new (string Name, Func<Task> Run)[]
@@ -14,6 +15,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("碎碎念保留其他内容", TestQuickThoughts),
     ("CRLF 和新日记模板", TestFileService),
     ("冲突时只覆盖目标模块", TestConflictOverwrite),
+    ("外部打开文件时原位覆盖", TestInPlaceRewrite),
     ("设置规范化", TestSettings),
     ("设置保存与损坏恢复", TestSettingsStore)
 };
@@ -128,6 +130,11 @@ static Task TestReplaceBody()
     var reparsed = DiaryMarkdown.Parse(updated);
     Equal("新正文", reparsed.EditorBody(reparsed.Sections[0]).Trim());
     Equal("子正文", reparsed.EditorBody(reparsed.Sections[1]).Trim());
+
+    var compacted = document.ReplaceBody(target.Identity, string.Empty);
+    True(compacted.StartsWith(
+        "## 今日完成\n### 工作",
+        StringComparison.Ordinal));
     return Task.CompletedTask;
 }
 
@@ -172,6 +179,9 @@ static Task TestInsertChild()
     var reparsed = DiaryMarkdown.Parse(result.Content);
     Equal("生活", reparsed.Sections[2].Title);
     Equal("想法", reparsed.Sections[3].Title);
+    True(result.Content.Contains(
+        "### 生活\n## 想法",
+        StringComparison.Ordinal));
     return Task.CompletedTask;
 }
 
@@ -253,7 +263,9 @@ static async Task TestFileService()
             new TemplateHeading(3, "工作"),
             new TemplateHeading(2, "碎碎念")
         ]);
-        True(nestedTemplate.Contains("## 今日完成\n\n### 工作", StringComparison.Ordinal));
+        True(nestedTemplate.Contains(
+            "## 今日完成\n### 工作\n## 碎碎念\n",
+            StringComparison.Ordinal));
         var date = new DateOnly(2026, 12, 7);
         var snapshot = await service.LoadAsync(date, createIfMissing: true);
         True(File.Exists(snapshot.Path));
@@ -354,6 +366,44 @@ static Task TestSettings()
     True(settings.Template.Any(item => item.Text == "碎碎念"));
     True(settings.Template.All(item => item.Level is >= 2 and <= 6));
     return Task.CompletedTask;
+}
+
+static async Task TestInPlaceRewrite()
+{
+    var root = Path.Combine(
+        Path.GetTempPath(),
+        "ObsidianDiaryTests",
+        Guid.NewGuid().ToString("N"));
+    var path = Path.Combine(root, "2026-12-08.md");
+    try
+    {
+        Directory.CreateDirectory(root);
+        await TextFileCodec.WriteAsync(path, "before", writeBom: false);
+        await using var held = new FileStream(
+            path,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.ReadWrite | FileShare.Delete);
+
+        await TextFileCodec.WriteAsync(path, "after", writeBom: false);
+
+        held.Position = 0;
+        using var reader = new StreamReader(
+            held,
+            Encoding.UTF8,
+            detectEncodingFromByteOrderMarks: true,
+            leaveOpen: true);
+        Equal("after", await reader.ReadToEndAsync());
+        Equal(1, Directory.GetFiles(root, "*.md").Length);
+        await held.DisposeAsync();
+    }
+    finally
+    {
+        if (Directory.Exists(root))
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
 }
 
 static Task TestSettingsStore()

@@ -43,7 +43,7 @@ public sealed class DiaryFileService
             }
 
             var content = BuildNewDiary(_settings().Template);
-            await TextFileCodec.WriteAtomicAsync(
+            await TextFileCodec.WriteAsync(
                 path,
                 content,
                 writeBom: false,
@@ -72,7 +72,7 @@ public sealed class DiaryFileService
         }
         EnsureVaultAvailable();
         var content = BuildNewDiary(_settings().Template);
-        await TextFileCodec.WriteAtomicAsync(path, content, false, cancellationToken);
+        await TextFileCodec.WriteAsync(path, content, false, cancellationToken);
         return new DiarySnapshot(date, path, true, content, false, "\n");
     }
 
@@ -171,7 +171,7 @@ public sealed class DiaryFileService
         }
 
         return string.Join(
-            "\n\n",
+            "\n",
             headings.Select(item => new string('#', item.Level) + " " + item.Text.Trim()))
             + "\n";
     }
@@ -180,7 +180,7 @@ public sealed class DiaryFileService
         DiarySnapshot snapshot,
         string content,
         CancellationToken cancellationToken) =>
-        TextFileCodec.WriteAtomicAsync(
+        TextFileCodec.WriteAsync(
             snapshot.Path,
             content,
             snapshot.HasUtf8Bom,
