@@ -172,17 +172,18 @@ public sealed partial class DiaryMarkdown
         var normalized = TextFileCodec
             .NormalizeLineEndings(body ?? string.Empty, NewLine)
             .Trim('\r', '\n');
+        var isEmpty = string.IsNullOrWhiteSpace(normalized);
 
         string replacement;
         if (section.IsPreamble)
         {
-            replacement = normalized.Length == 0
+            replacement = isEmpty
                 ? string.Empty
                 : normalized + NewLine;
         }
-        else if (normalized.Length == 0)
+        else if (isEmpty)
         {
-            replacement = NewLine;
+            replacement = string.Empty;
         }
         else
         {
@@ -266,7 +267,7 @@ public sealed partial class DiaryMarkdown
             var separator = Content.Length == 0 || Content.EndsWith('\n')
                 ? string.Empty
                 : NewLine;
-            var inserted = separator + "## " + title + NewLine + NewLine;
+            var inserted = separator + "## " + title + NewLine;
             var appendedContent = Content + inserted;
             var appendedDocument = Parse(appendedContent);
             var appendedSection = appendedDocument.Sections.Last(section =>
@@ -293,9 +294,8 @@ public sealed partial class DiaryMarkdown
                      || Content[Math.Max(0, insertAt - 1)] == '\n'
             ? string.Empty
             : NewLine;
-        var suffix = NewLine;
-        var headingBlock = new string('#', level) + " " + title + NewLine + NewLine;
-        var insertedContent = Content.Insert(insertAt, prefix + headingBlock + suffix);
+        var headingBlock = new string('#', level) + " " + title + NewLine;
+        var insertedContent = Content.Insert(insertAt, prefix + headingBlock);
         var insertedDocument = Parse(insertedContent);
         var insertedSection = insertedDocument.Sections
             .Where(section => !section.IsPreamble)
@@ -320,7 +320,6 @@ public sealed partial class DiaryMarkdown
                + separator
                + "## "
                + AppSettings.QuickThoughtsHeading
-               + NewLine
                + NewLine;
     }
 
