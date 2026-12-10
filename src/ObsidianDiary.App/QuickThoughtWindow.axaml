@@ -13,7 +13,7 @@
         Background="Transparent"
         TransparencyLevelHint="Transparent"
         WindowStartupLocation="CenterScreen">
-  <Border x:Name="InputFrame"
+  <Border x:Name="InputFrame" Classes="quick-thought-frame"
           Background="{StaticResource SurfaceBrush}"
           BorderBrush="{StaticResource DividerBrush}"
           BorderThickness="1"
@@ -42,6 +42,8 @@
                Height="34"
                VerticalContentAlignment="Center"
                AcceptsReturn="False"
+               PlaceholderText="碎碎念"
+               PlaceholderForeground="{StaticResource TextMutedBrush}"
                TextChanged="OnEditorTextChanged"
                AutomationProperties.Name="碎碎念内容" />
     </Grid>
