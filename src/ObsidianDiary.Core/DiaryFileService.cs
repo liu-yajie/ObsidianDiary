@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace ObsidianDiary.Core;
 
 public sealed record DiarySnapshot(
@@ -31,114 +33,139 @@ public sealed class DiaryFileService
         if (!File.Exists(path))
         {
             EnsureVaultAvailable();
-            if (!createIfMissing)
-            {
-                return new DiarySnapshot(
-                    date,
-                    path,
-                    false,
-                    string.Empty,
-                    false,
-                    "\n");
-            }
-
-            var content = BuildNewDiary(_settings().Template);
-            await TextFileCodec.WriteAsync(
-                path,
-                content,
-                writeBom: false,
-                cancellationToken);
-            return new DiarySnapshot(date, path, true, content, false, "\n");
+            var content = createIfMissing
+                ? BuildNewDiary(_settings().Template)
+                : string.Empty;
+            return CreateVirtualSnapshot(date, path, content);
         }
 
         var data = await TextFileCodec.ReadAsync(path, cancellationToken);
-        return new DiarySnapshot(
+        var snapshot = new DiarySnapshot(
             date,
             path,
             true,
             data.Content,
             data.HasUtf8Bom,
             data.NewLine);
+        if (snapshot.Document.HasContent)
+        {
+            return snapshot;
+        }
+
+        File.Delete(path);
+        var emptyContent = createIfMissing
+            ? BuildNewDiary(_settings().Template)
+            : string.Empty;
+        return new DiarySnapshot(
+            date,
+            path,
+            false,
+            emptyContent,
+            false,
+            createIfMissing ? "\n" : data.NewLine);
     }
 
-    public async Task<DiarySnapshot> CreateAsync(
+    public Task<DiarySnapshot> CreateAsync(
         DateOnly date,
-        CancellationToken cancellationToken = default)
-    {
-        var path = _paths.Resolve(_settings(), date);
-        if (File.Exists(path))
-        {
-            return await LoadAsync(date, false, cancellationToken);
-        }
-        EnsureVaultAvailable();
-        var content = BuildNewDiary(_settings().Template);
-        await TextFileCodec.WriteAsync(path, content, false, cancellationToken);
-        return new DiarySnapshot(date, path, true, content, false, "\n");
-    }
+        CancellationToken cancellationToken = default) =>
+        LoadAsync(date, true, cancellationToken);
+
+    public Task<DiarySnapshot> ReplaceBodyAsync(
+        DateOnly date,
+        SectionIdentity identity,
+        string body,
+        CancellationToken cancellationToken = default) =>
+        ReplaceBodyAsync(date, identity, body, null, cancellationToken);
 
     public async Task<DiarySnapshot> ReplaceBodyAsync(
         DateOnly date,
         SectionIdentity identity,
         string body,
+        string? draftContent,
         CancellationToken cancellationToken = default)
     {
-        var snapshot = await LoadAsync(date, false, cancellationToken);
-        if (!snapshot.Existed)
-        {
-            throw new InvalidOperationException("日记文件不存在。");
-        }
+        var snapshot = await LoadForEditAsync(
+            date,
+            draftContent,
+            createIfMissing: false,
+            cancellationToken);
+        EnsureEditable(snapshot, draftContent);
         var updated = snapshot.Document.ReplaceBody(identity, body);
-        await WriteAsync(snapshot, updated, cancellationToken);
-        return snapshot with { Content = updated };
+        return await PersistIfHasContentAsync(snapshot, updated, cancellationToken);
     }
+
+    public Task<DiarySnapshot> ReplaceHeadingAsync(
+        DateOnly date,
+        SectionIdentity identity,
+        int level,
+        string title,
+        CancellationToken cancellationToken = default) =>
+        ReplaceHeadingAsync(date, identity, level, title, null, cancellationToken);
 
     public async Task<DiarySnapshot> ReplaceHeadingAsync(
         DateOnly date,
         SectionIdentity identity,
         int level,
         string title,
+        string? draftContent,
         CancellationToken cancellationToken = default)
     {
-        var snapshot = await LoadAsync(date, false, cancellationToken);
-        if (!snapshot.Existed)
-        {
-            throw new InvalidOperationException("日记文件不存在。");
-        }
+        var snapshot = await LoadForEditAsync(
+            date,
+            draftContent,
+            createIfMissing: false,
+            cancellationToken);
+        EnsureEditable(snapshot, draftContent);
         var updated = snapshot.Document.ReplaceHeading(identity, level, title);
-        await WriteAsync(snapshot, updated, cancellationToken);
-        return snapshot with { Content = updated };
+        return await PersistIfHasContentAsync(snapshot, updated, cancellationToken);
     }
+
+    public Task<DiarySnapshot> DeleteHeadingAsync(
+        DateOnly date,
+        SectionIdentity identity,
+        CancellationToken cancellationToken = default) =>
+        DeleteHeadingAsync(date, identity, null, cancellationToken);
 
     public async Task<DiarySnapshot> DeleteHeadingAsync(
         DateOnly date,
         SectionIdentity identity,
+        string? draftContent,
         CancellationToken cancellationToken = default)
     {
-        var snapshot = await LoadAsync(date, false, cancellationToken);
-        if (!snapshot.Existed)
-        {
-            throw new InvalidOperationException("日记文件不存在。");
-        }
+        var snapshot = await LoadForEditAsync(
+            date,
+            draftContent,
+            createIfMissing: false,
+            cancellationToken);
+        EnsureEditable(snapshot, draftContent);
         var updated = snapshot.Document.RemoveHeadingOnly(identity);
-        await WriteAsync(snapshot, updated, cancellationToken);
-        return snapshot with { Content = updated };
+        return await PersistIfHasContentAsync(snapshot, updated, cancellationToken);
     }
+
+    public Task<DiarySnapshot> InsertHeadingAsync(
+        DateOnly date,
+        SectionIdentity? anchor,
+        bool child,
+        string title,
+        CancellationToken cancellationToken = default) =>
+        InsertHeadingAsync(date, anchor, child, title, null, cancellationToken);
 
     public async Task<DiarySnapshot> InsertHeadingAsync(
         DateOnly date,
         SectionIdentity? anchor,
         bool child,
         string title,
+        string? draftContent,
         CancellationToken cancellationToken = default)
     {
-        var snapshot = await LoadAsync(date, false, cancellationToken);
-        if (!snapshot.Existed)
-        {
-            throw new InvalidOperationException("日记文件不存在。");
-        }
+        var snapshot = await LoadForEditAsync(
+            date,
+            draftContent,
+            createIfMissing: false,
+            cancellationToken);
+        EnsureEditable(snapshot, draftContent);
         var result = snapshot.Document.InsertHeading(anchor, child, title);
-        await WriteAsync(snapshot, result.Content, cancellationToken);
-        return snapshot with { Content = result.Content };
+        return await PersistIfHasContentAsync(snapshot, result.Content, cancellationToken);
     }
 
     public async Task<DiarySnapshot> AppendQuickThoughtAsync(
@@ -147,11 +174,101 @@ public sealed class DiaryFileService
         string text,
         CancellationToken cancellationToken = default)
     {
-        var snapshot = await LoadAsync(date, true, cancellationToken);
+        var snapshot = await LoadForEditAsync(
+            date,
+            draftContent: null,
+            createIfMissing: true,
+            cancellationToken);
         var updated = DiaryMarkdown.Parse(snapshot.Content)
             .AppendQuickThought(snapshot.Content, time, text);
-        await WriteAsync(snapshot, updated, cancellationToken);
-        return snapshot with { Content = updated, Existed = true };
+        return await PersistIfHasContentAsync(snapshot, updated, cancellationToken);
+    }
+
+    public Task<DiarySnapshot> ReplaceTimeGridAsync(
+        DateOnly date,
+        string body,
+        CancellationToken cancellationToken = default) =>
+        ReplaceTimeGridAsync(date, body, null, cancellationToken);
+
+    public async Task<DiarySnapshot> ReplaceTimeGridAsync(
+        DateOnly date,
+        string body,
+        string? draftContent,
+        CancellationToken cancellationToken = default)
+    {
+        var snapshot = await LoadForEditAsync(
+            date,
+            draftContent,
+            createIfMissing: false,
+            cancellationToken);
+        EnsureEditable(snapshot, draftContent);
+        var canonicalBody = TimeGridMarkdown.Serialize(
+            TimeGridMarkdown.Parse(body));
+        var updated = snapshot.Document.ReplaceTimeGrid(canonicalBody);
+        return await PersistIfHasContentAsync(snapshot, updated, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<string>> DeleteEmptyDiariesAsync(
+        CancellationToken cancellationToken = default)
+    {
+        EnsureVaultAvailable();
+        var settings = _settings();
+        var dailyDirectory = _paths.ResolveDailyDirectory(settings);
+        if (!Directory.Exists(dailyDirectory))
+        {
+            return [];
+        }
+
+        var deleted = new List<string>();
+        foreach (var yearDirectory in Directory.EnumerateDirectories(dailyDirectory))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!int.TryParse(
+                    Path.GetFileName(yearDirectory),
+                    NumberStyles.None,
+                    CultureInfo.InvariantCulture,
+                    out _))
+            {
+                continue;
+            }
+
+            foreach (var path in Directory.EnumerateFiles(
+                         yearDirectory,
+                         "*.md",
+                         SearchOption.TopDirectoryOnly))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!DateOnly.TryParseExact(
+                        Path.GetFileNameWithoutExtension(path),
+                        "yyyy-MM-dd",
+                        CultureInfo.InvariantCulture,
+                        DateTimeStyles.None,
+                        out var date))
+                {
+                    continue;
+                }
+
+                var expectedPath = _paths.Resolve(settings, date);
+                if (!string.Equals(
+                        Path.GetFullPath(path),
+                        expectedPath,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var data = await TextFileCodec.ReadAsync(path, cancellationToken);
+                if (DiaryMarkdown.Parse(data.Content).HasContent)
+                {
+                    continue;
+                }
+
+                File.Delete(path);
+                deleted.Add(path);
+            }
+        }
+
+        return deleted;
     }
 
     public string BuildNewDiary(IReadOnlyList<TemplateHeading> template)
@@ -176,15 +293,96 @@ public sealed class DiaryFileService
             + "\n";
     }
 
-    private static Task WriteAsync(
+    private async Task<DiarySnapshot> LoadForEditAsync(
+        DateOnly date,
+        string? draftContent,
+        bool createIfMissing,
+        CancellationToken cancellationToken)
+    {
+        var path = _paths.Resolve(_settings(), date);
+        if (File.Exists(path))
+        {
+            var data = await TextFileCodec.ReadAsync(path, cancellationToken);
+            var snapshot = new DiarySnapshot(
+                date,
+                path,
+                true,
+                data.Content,
+                data.HasUtf8Bom,
+                data.NewLine);
+            if (snapshot.Document.HasContent)
+            {
+                return snapshot;
+            }
+
+            File.Delete(path);
+            var replacement = draftContent
+                ?? (createIfMissing
+                    ? BuildNewDiary(_settings().Template)
+                    : string.Empty);
+            return CreateVirtualSnapshot(date, path, replacement);
+        }
+
+        EnsureVaultAvailable();
+        var content = draftContent
+            ?? (createIfMissing
+                ? BuildNewDiary(_settings().Template)
+                : string.Empty);
+        return CreateVirtualSnapshot(date, path, content);
+    }
+
+    private static DiarySnapshot CreateVirtualSnapshot(
+        DateOnly date,
+        string path,
+        string content) =>
+        new(
+            date,
+            path,
+            false,
+            content,
+            false,
+            TextFileCodec.DetectNewLine(content));
+
+    private static void EnsureEditable(
+        DiarySnapshot snapshot,
+        string? draftContent)
+    {
+        if (!snapshot.Existed && draftContent is null)
+        {
+            throw new InvalidOperationException("日记文件不存在。");
+        }
+    }
+
+    private static async Task<DiarySnapshot> PersistIfHasContentAsync(
         DiarySnapshot snapshot,
         string content,
-        CancellationToken cancellationToken) =>
-        TextFileCodec.WriteAsync(
+        CancellationToken cancellationToken)
+    {
+        var updated = snapshot with
+        {
+            Content = content,
+            NewLine = TextFileCodec.DetectNewLine(content)
+        };
+        if (!updated.Document.HasContent)
+        {
+            if (File.Exists(snapshot.Path))
+            {
+                File.Delete(snapshot.Path);
+            }
+            return updated with
+            {
+                Existed = false,
+                HasUtf8Bom = false
+            };
+        }
+
+        await TextFileCodec.WriteAsync(
             snapshot.Path,
             content,
             snapshot.HasUtf8Bom,
             cancellationToken);
+        return updated with { Existed = true };
+    }
 
     private void EnsureVaultAvailable()
     {

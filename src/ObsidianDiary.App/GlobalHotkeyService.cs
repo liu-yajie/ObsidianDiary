@@ -6,6 +6,7 @@ namespace ObsidianDiary.App;
 internal sealed class GlobalHotkeyService : IDisposable
 {
     private const int HotkeyId = 0x4F44;
+    private const int ProbeHotkeyId = 0x4F45;
     private const int WmHotkey = 0x0312;
     private const int HwndMessage = -3;
     private const uint WmQuit = 0x0012;
@@ -39,6 +40,24 @@ internal sealed class GlobalHotkeyService : IDisposable
         _thread.Start();
         _ready.Wait(TimeSpan.FromSeconds(2));
         return _error;
+    }
+
+    public static string? CheckAvailability(HotkeyGesture gesture)
+    {
+        if (RegisterHotKey(
+                IntPtr.Zero,
+                ProbeHotkeyId,
+                gesture.Modifiers,
+                gesture.VirtualKey))
+        {
+            UnregisterHotKey(IntPtr.Zero, ProbeHotkeyId);
+            return null;
+        }
+
+        var exception = new Win32Exception(Marshal.GetLastWin32Error());
+        return exception.NativeErrorCode == 1409
+            ? $"{gesture.Display} 已被其他程序占用"
+            : exception.Message;
     }
 
     public void Dispose()

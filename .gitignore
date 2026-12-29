@@ -1,9 +1,13 @@
 bin/
 obj/
 .vs/
+.idea/
 TestResults/
 artifacts/
 dist/
+coverage/
+*.trx
+*.tmp
 *.user
 *.suo
 *.nupkg

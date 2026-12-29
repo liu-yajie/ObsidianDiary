@@ -17,5 +17,7 @@ dotnet publish (Join-Path $projectRoot "src\ObsidianDiary.App\ObsidianDiary.App.
 
 Get-ChildItem -LiteralPath $output -Filter "*.pdb" -File |
     Remove-Item -Force
+Get-ChildItem -LiteralPath $output -Filter "ObsidianDiary.*.exe" -File |
+    Remove-Item -Force -ErrorAction SilentlyContinue
 
 Write-Host "发布完成：$output\ObsidianDiary.exe"

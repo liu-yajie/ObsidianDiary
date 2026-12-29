@@ -3,8 +3,11 @@ namespace ObsidianDiary.App;
 #pragma warning disable CA1416
 internal sealed class SingleInstanceCoordinator : IDisposable
 {
-    private const string MutexName = @"Local\ObsidianJournal.SingleInstance";
-    private const string ActivationEventName = @"Local\ObsidianJournal.Activate";
+    private static readonly string InstanceSuffix = GetInstanceSuffix();
+    private static readonly string MutexName =
+        @"Local\ObsidianJournal.SingleInstance" + InstanceSuffix;
+    private static readonly string ActivationEventName =
+        @"Local\ObsidianJournal.Activate" + InstanceSuffix;
 
     private readonly Mutex? _mutex;
     private readonly EventWaitHandle? _activationEvent;
@@ -125,6 +128,22 @@ internal sealed class SingleInstanceCoordinator : IDisposable
         {
             activationEvent.Set();
         }
+    }
+
+    private static string GetInstanceSuffix()
+    {
+        // Lets isolated UI checks run beside the user's installed instance.
+        var value = Environment.GetEnvironmentVariable(
+            "OBSIDIAN_DIARY_INSTANCE_SUFFIX");
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return string.Empty;
+        }
+        var safe = new string(value
+            .Where(character => char.IsAsciiLetterOrDigit(character) || character == '-')
+            .Take(32)
+            .ToArray());
+        return safe.Length == 0 ? string.Empty : "." + safe;
     }
 }
 #pragma warning restore CA1416

@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Primitives.PopupPositioning;
@@ -7,6 +8,7 @@ using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using ObsidianDiary.Core;
 
 namespace ObsidianDiary.App;
@@ -19,11 +21,29 @@ internal sealed partial class MainWindow : Window
     private Flyout? _calendarFlyout;
     private bool _allowClose;
     private bool _initialized;
+    private bool _hidingAfterSave;
 
     public MainWindow(AppServices services)
     {
         _services = services;
         InitializeComponent();
+        PropertyChanged += (_, e) =>
+        {
+            if (e.Property == WindowStateProperty)
+            {
+                Classes.Set(
+                    "maximized",
+                    WindowState == WindowState.Maximized);
+            }
+        };
+        AddHandler(
+            KeyDownEvent,
+            OnHeadingKeyDown,
+            RoutingStrategies.Tunnel);
+        AddHandler(
+            PointerPressedEvent,
+            OnWindowPointerPressed,
+            RoutingStrategies.Tunnel);
         if (double.TryParse(
                 Environment.GetEnvironmentVariable("OBSIDIAN_DIARY_WINDOW_WIDTH"),
                 out var testWidth))
@@ -67,7 +87,10 @@ internal sealed partial class MainWindow : Window
 
     public void ShowSetup() => _viewModel.ForceSetupVisible();
 
-    public Task RefreshTodayFromQuickCaptureAsync() =>
+    public Task<bool> FlushPendingSavesAsync() =>
+        _viewModel.FlushPendingSavesAsync();
+
+    public Task<bool> RefreshTodayFromQuickCaptureAsync() =>
         _viewModel.LoadDateAsync(MainWindowViewModel.Today);
 
     private void OnTitleBarPointerPressed(object? sender, PointerPressedEventArgs e)
@@ -106,7 +129,8 @@ internal sealed partial class MainWindow : Window
     private void OnMaximizeClick(object? sender, RoutedEventArgs e) =>
         ToggleMaximized();
 
-    private void OnCloseClick(object? sender, RoutedEventArgs e) => Close();
+    private async void OnCloseClick(object? sender, RoutedEventArgs e) =>
+        await HideAfterSaveAsync();
 
     private void ToggleMaximized() =>
         WindowState = WindowState == WindowState.Maximized
@@ -115,18 +139,42 @@ internal sealed partial class MainWindow : Window
 
     private void ApplyPinState()
     {
-        Topmost = _services.Settings.PinWindowOnTop;
-        ToolTip.SetTip(PinButton, Topmost ? "取消置顶" : "置顶窗口");
+        var pinned = _services.Settings.PinWindowOnTop;
+        Topmost = pinned;
+        PinButton.IsChecked = pinned;
+        var label = pinned ? "取消置顶" : "置顶窗口";
+        ToolTip.SetTip(PinButton, label);
+        AutomationProperties.SetName(PinButton, label);
     }
 
-    private void OnClosing(object? sender, WindowClosingEventArgs e)
+    private async void OnClosing(object? sender, WindowClosingEventArgs e)
     {
         if (_allowClose)
         {
             return;
         }
         e.Cancel = true;
-        Hide();
+        await HideAfterSaveAsync();
+    }
+
+    private async Task HideAfterSaveAsync()
+    {
+        if (_hidingAfterSave)
+        {
+            return;
+        }
+        _hidingAfterSave = true;
+        try
+        {
+            if (await _viewModel.FlushPendingSavesAsync())
+            {
+                Hide();
+            }
+        }
+        finally
+        {
+            _hidingAfterSave = false;
+        }
     }
 
     private async void OnSettingsClick(object? sender, RoutedEventArgs e)
@@ -144,8 +192,11 @@ internal sealed partial class MainWindow : Window
             return;
         }
         module.BeginQuickThought();
-        if (button.Parent is StackPanel panel
-            && panel.Children.OfType<TextBox>().FirstOrDefault() is { } editor)
+        if (button.Parent is Grid { Parent: StackPanel modulePanel }
+            && modulePanel.GetVisualDescendants()
+                .OfType<TextBox>()
+                .FirstOrDefault(candidate => Equals(candidate.Tag, "inline-quick-thought"))
+                is { } editor)
         {
             Dispatcher.UIThread.Post(() => editor.Focus());
         }
@@ -234,17 +285,22 @@ internal sealed partial class MainWindow : Window
             AddMenuItem(menu, "新增同级标题", () => _ = _viewModel.AddHeadingAsync(module, false));
             AddMenuItem(menu, "新增子标题", () => _ = _viewModel.AddHeadingAsync(module, true));
 
-            foreach (var level in Enumerable.Range(2, 5))
+            if (!module.IsQuickThoughts)
             {
-                if (level == module.Level || module.IsQuickThoughts)
+                var levelMenu = new MenuItem { Header = "标题层级" };
+                foreach (var level in Enumerable.Range(2, 5))
                 {
-                    continue;
+                    var targetLevel = level;
+                    var levelItem = new MenuItem
+                    {
+                        Header = $"{ToChineseLevel(level)}标题",
+                        IsChecked = level == module.Level,
+                        Command = new RelayCommand(
+                            () => _ = module.ChangeLevelAsync(targetLevel))
+                    };
+                    levelMenu.Items.Add(levelItem);
                 }
-                var targetLevel = level;
-                AddMenuItem(
-                    menu,
-                    $"改为 {new string('#', targetLevel)} 标题",
-                    () => _ = module.ChangeLevelAsync(targetLevel));
+                menu.Items.Add(levelMenu);
             }
         }
 
@@ -271,6 +327,68 @@ internal sealed partial class MainWindow : Window
         menu.ShowAt(button);
     }
 
+    private static string ToChineseLevel(int level) => level switch
+    {
+        2 => "二级",
+        3 => "三级",
+        4 => "四级",
+        5 => "五级",
+        _ => "六级"
+    };
+
+    private void OnDismissErrorClick(object? sender, RoutedEventArgs e) =>
+        _viewModel.DismissError();
+
+    private void OnHeadingKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key is not (Key.Enter or Key.Return)
+            || e.Source is not TextBox
+            {
+                Classes: var classes,
+                DataContext: DiaryModuleViewModel module
+            } heading
+            || !classes.Contains("heading")
+            || heading.Parent is not Grid
+            {
+                Parent: StackPanel modulePanel
+            })
+        {
+            return;
+        }
+
+        string editorTag;
+        if (module.ShowRegularBody)
+        {
+            module.BeginBodyEdit();
+            editorTag = "regular-body";
+        }
+        else if (module.IsQuickThoughts)
+        {
+            module.BeginQuickThought();
+            editorTag = "inline-quick-thought";
+        }
+        else
+        {
+            return;
+        }
+
+        e.Handled = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            var editor = modulePanel
+                .GetVisualDescendants()
+                .OfType<TextBox>()
+                .FirstOrDefault(candidate =>
+                    candidate.IsVisible
+                    && Equals(candidate.Tag, editorTag));
+            editor?.Focus();
+            if (editor is not null)
+            {
+                editor.CaretIndex = editor.Text?.Length ?? 0;
+            }
+        }, DispatcherPriority.Input);
+    }
+
     private async void OnHeadingLostFocus(object? sender, RoutedEventArgs e)
     {
         if (sender is TextBox { DataContext: DiaryModuleViewModel module })
@@ -284,6 +402,7 @@ internal sealed partial class MainWindow : Window
         if (sender is TextBox { DataContext: DiaryModuleViewModel module })
         {
             await _viewModel.SaveBodyNowAsync(module);
+            module.EndBodyEditIfEmpty();
         }
     }
 

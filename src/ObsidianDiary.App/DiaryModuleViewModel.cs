@@ -13,6 +13,7 @@ internal sealed class DiaryModuleViewModel : ObservableObject
     private string _body;
     private int _level;
     private bool _loading;
+    private bool _isEditingEmptyBody;
     private string _newQuickThought = string.Empty;
     private bool _isAddingQuickThought;
 
@@ -34,8 +35,6 @@ internal sealed class DiaryModuleViewModel : ObservableObject
         _changeLevel = changeLevel;
         QuickThoughts = [];
         AddQuickThoughtCommand = new RelayCommand(AddQuickThought);
-        RemoveQuickThoughtCommand = new RelayCommand<QuickThoughtRowViewModel>(RemoveQuickThought);
-        CommitTitleCommand = new AsyncRelayCommand(CommitTitleAsync);
         BuildQuickThoughts(section.Body);
     }
 
@@ -45,10 +44,13 @@ internal sealed class DiaryModuleViewModel : ObservableObject
     public bool ShowHeading => !IsPreamble;
     public bool ShowRegularBody => !IsQuickThoughts;
     public bool ShowQuickThoughts => IsQuickThoughts;
+    public bool HasBody => !string.IsNullOrWhiteSpace(_body);
+    public bool IsBodyEditorVisible =>
+        ShowRegularBody && (HasBody || _isEditingEmptyBody);
+    public bool IsCompactModule =>
+        ShowRegularBody && !HasBody && !_isEditingEmptyBody;
     public ObservableCollection<QuickThoughtRowViewModel> QuickThoughts { get; }
     public ICommand AddQuickThoughtCommand { get; }
-    public ICommand RemoveQuickThoughtCommand { get; }
-    public ICommand CommitTitleCommand { get; }
     public string ErrorText { get; private set; } = string.Empty;
     public bool HasError => ErrorText.Length > 0;
 
@@ -63,7 +65,13 @@ internal sealed class DiaryModuleViewModel : ObservableObject
         get => _body;
         set
         {
-            if (SetProperty(ref _body, value) && !_loading)
+            if (!SetProperty(ref _body, value))
+            {
+                return;
+            }
+
+            NotifyBodyLayout();
+            if (!_loading)
             {
                 _scheduleBodySave(this);
             }
@@ -78,16 +86,16 @@ internal sealed class DiaryModuleViewModel : ObservableObject
             if (SetProperty(ref _level, value))
             {
                 OnPropertyChanged(nameof(TitleFontSize));
+                OnPropertyChanged(nameof(LevelLabel));
             }
         }
     }
 
     public double TitleFontSize => Level switch
     {
-        <= 2 => 23,
-        3 => 19,
-        4 => 17,
-        _ => 16
+        <= 2 => 17,
+        3 => 16,
+        _ => 15
     };
 
     public string LevelLabel => new string('#', Math.Clamp(Level, 1, 6));
@@ -156,6 +164,26 @@ internal sealed class DiaryModuleViewModel : ObservableObject
 
     public void BeginQuickThought() => IsAddingQuickThought = true;
 
+    public void BeginBodyEdit()
+    {
+        if (!ShowRegularBody)
+        {
+            return;
+        }
+        _isEditingEmptyBody = true;
+        NotifyBodyLayout();
+    }
+
+    public void EndBodyEditIfEmpty()
+    {
+        if (HasBody)
+        {
+            return;
+        }
+        _isEditingEmptyBody = false;
+        NotifyBodyLayout();
+    }
+
     public void CancelQuickThought()
     {
         NewQuickThought = string.Empty;
@@ -218,5 +246,12 @@ internal sealed class DiaryModuleViewModel : ObservableObject
             return;
         }
         _ = CommitQuickThoughtsAsync();
+    }
+
+    private void NotifyBodyLayout()
+    {
+        OnPropertyChanged(nameof(HasBody));
+        OnPropertyChanged(nameof(IsBodyEditorVisible));
+        OnPropertyChanged(nameof(IsCompactModule));
     }
 }

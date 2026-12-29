@@ -13,10 +13,16 @@ var tests = new (string Name, Func<Task> Run)[]
     ("同父标题禁止重名", TestDuplicateHeadings),
     ("不同父标题允许同名", TestDifferentParentsCanShareTitle),
     ("碎碎念保留其他内容", TestQuickThoughts),
-    ("CRLF 和新日记模板", TestFileService),
+    ("时间格解析、可选内容与自动排序", TestTimeGridMarkdown),
+    ("时间格写入碎碎念后并保持稀疏", TestTimeGridFileService),
+    ("只有标题和 Frontmatter 不算正文", TestContentDetection),
+    ("空标题日记不落盘且首次正文才创建", TestOutlineOnlyLifecycle),
+    ("加载与启动清理历史空标题日记", TestDeleteExistingOutlineOnly),
+    ("CRLF 和碎碎念模板", TestFileService),
     ("冲突时只覆盖目标模块", TestConflictOverwrite),
     ("外部打开文件时原位覆盖", TestInPlaceRewrite),
     ("设置规范化", TestSettings),
+    ("时间格类别默认映射与规范化", TestTimeGridCategories),
     ("设置保存与损坏恢复", TestSettingsStore)
 };
 
@@ -248,6 +254,288 @@ static Task TestQuickThoughts()
     return Task.CompletedTask;
 }
 
+static Task TestTimeGridMarkdown()
+{
+    Equal(9 * 60, TimeGridMarkdown.GetHalfHourStart(new DateTime(2026, 12, 29, 9, 29, 0)));
+    Equal(9 * 60 + 30, TimeGridMarkdown.GetHalfHourStart(new DateTime(2026, 12, 29, 9, 30, 0)));
+    Equal(23 * 60 + 30, TimeGridMarkdown.GetHalfHourStart(new DateTime(2026, 12, 29, 23, 59, 0)));
+    Equal(
+        10 * 60,
+        TimeGridMarkdown.FindNearestAvailableStart(
+            new DateTime(2026, 12, 29, 11, 12, 0),
+            [9 * 60, 10 * 60 + 30, 11 * 60]));
+    Equal(
+        -1,
+        TimeGridMarkdown.FindNearestAvailableStart(
+            new DateTime(2026, 12, 29, 23, 50, 0),
+            Enumerable.Range(0, 48).Select(index => index * 30)));
+
+    const string body = """
+        - 🟪 14:30–15:00　娱乐
+        - 🟧 09:00–09:30　工作｜整理需求｜补充说明
+        用户手工写的其他内容
+        - 🟨 23:30–24:00　学习
+        - 🟦 10:00–10:30　生活｜午餐
+        """;
+    var entries = TimeGridMarkdown.Parse(body);
+    Equal(5, entries.Count);
+    Equal(4, entries.Count(entry => entry.IsStructured));
+    var work = entries.First(entry => entry.Category == "工作");
+    Equal("09:00", work.StartLabel);
+    Equal("09:30", work.EndLabel);
+    Equal("整理需求｜补充说明", work.Content);
+    var study = entries.First(entry => entry.Category == "学习");
+    Equal("23:30", study.StartLabel);
+    Equal("24:00", study.EndLabel);
+    Equal("用户手工写的其他内容", entries.Single(entry => !entry.IsStructured).Raw);
+
+    var serialized = TimeGridMarkdown.Serialize(entries);
+    var lines = serialized.Split('\n');
+    Equal("- 🟧 09:00–09:30　工作｜整理需求｜补充说明", lines[0]);
+    Equal("- 🟦 10:00–10:30　生活｜午餐", lines[1]);
+    Equal("- 🟪 14:30–15:00　娱乐", lines[2]);
+    Equal("- 🟨 23:30–24:00　学习", lines[3]);
+    Equal("用户手工写的其他内容", lines[4]);
+
+    var movable = DiaryMarkdown.Parse("""
+        ## 碎碎念
+
+        - 09:00 想法
+
+        ## 时间格
+
+        - 🟨 09:00–09:30　学习
+
+        ## 附录
+
+        保留内容
+        """);
+    var moved = movable.ReplaceTimeGrid("- 🟧 10:00–10:30　工作");
+    True(moved.EndsWith(
+        "## 时间格\n\n- 🟧 10:00–10:30　工作\n",
+        StringComparison.Ordinal));
+    True(moved.Contains("## 附录\n\n保留内容", StringComparison.Ordinal));
+    var added = DiaryMarkdown.Parse("""
+        ## 碎碎念
+
+        - 09:00 想法
+
+        ## 时间格
+
+        - 🟨 09:00–09:30　学习
+        """).InsertHeading(null, child: false, "新标题");
+    True(added.Content.IndexOf("## 新标题", StringComparison.Ordinal)
+        < added.Content.IndexOf("## 时间格", StringComparison.Ordinal));
+    return Task.CompletedTask;
+}
+
+static async Task TestTimeGridFileService()
+{
+    var root = Path.Combine(
+        Path.GetTempPath(),
+        "ObsidianDiaryTests",
+        Guid.NewGuid().ToString("N"));
+    try
+    {
+        Directory.CreateDirectory(root);
+        var settings = AppSettings.CreateDefault();
+        settings.VaultPath = root;
+        var service = new DiaryFileService(() => settings);
+        var date = new DateOnly(2026, 12, 29);
+
+        var draft = await service.LoadAsync(date, createIfMissing: true);
+        True(!draft.Existed);
+        const string unsorted = """
+            - 🟦 10:00–10:30　生活｜午餐
+            - 🟧 09:00–09:30　工作
+            """;
+        var withGrid = await service.ReplaceTimeGridAsync(
+            date,
+            unsorted,
+            draft.Content);
+        True(withGrid.Existed);
+        True(File.Exists(withGrid.Path));
+        True(withGrid.Content.IndexOf("## 碎碎念", StringComparison.Ordinal)
+            < withGrid.Content.IndexOf("## 时间格", StringComparison.Ordinal));
+        var timeGridStart = withGrid.Content.IndexOf("## 时间格", StringComparison.Ordinal);
+        var timeGrid = withGrid.Content[timeGridStart..];
+        True(timeGrid.Contains(
+            "- 🟧 09:00–09:30　工作\n- 🟦 10:00–10:30　生活｜午餐",
+            StringComparison.Ordinal));
+        True(!timeGrid.Contains("09:30–10:00", StringComparison.Ordinal));
+
+        var cleared = await service.ReplaceTimeGridAsync(
+            date,
+            string.Empty,
+            withGrid.Content);
+        True(!cleared.Existed);
+        True(!File.Exists(withGrid.Path));
+        True(!cleared.Content.Contains("## 时间格", StringComparison.Ordinal));
+
+        var withThought = await service.AppendQuickThoughtAsync(
+            date,
+            new TimeOnly(8, 5),
+            "保留这条碎碎念");
+        var withBoth = await service.ReplaceTimeGridAsync(
+            date,
+            "- 🟩 08:30–09:00　运动",
+            withThought.Content);
+        var gridRemoved = await service.ReplaceTimeGridAsync(
+            date,
+            string.Empty,
+            withBoth.Content);
+        True(gridRemoved.Existed);
+        True(File.Exists(withBoth.Path));
+        True(gridRemoved.Content.Contains("保留这条碎碎念", StringComparison.Ordinal));
+        True(!gridRemoved.Content.Contains("## 时间格", StringComparison.Ordinal));
+    }
+    finally
+    {
+        if (Directory.Exists(root))
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+}
+
+static Task TestContentDetection()
+{
+    True(!DiaryMarkdown.Parse(
+        "---\ntags: [日记]\n---\n## 今日完成\n### 工作\n\n## 碎碎念\n").HasContent);
+    True(DiaryMarkdown.Parse(
+        "## 今日完成\n\n完成了一件事\n\n## 碎碎念\n").HasContent);
+    True(!DiaryMarkdown.Parse(
+        "---\ntags: [日记]\n---\n\n").HasContent);
+    True(DiaryMarkdown.Parse(
+        "## 今日完成\n\n```md\n## 代码示例\n```\n").HasContent);
+    return Task.CompletedTask;
+}
+
+static async Task TestOutlineOnlyLifecycle()
+{
+    var root = Path.Combine(
+        Path.GetTempPath(),
+        "ObsidianDiaryTests",
+        Guid.NewGuid().ToString("N"));
+    try
+    {
+        Directory.CreateDirectory(root);
+        var settings = AppSettings.CreateDefault();
+        settings.VaultPath = root;
+        var service = new DiaryFileService(() => settings);
+        var date = new DateOnly(2026, 12, 28);
+
+        var draft = await service.LoadAsync(date, createIfMissing: true);
+        True(!draft.Existed);
+        True(!File.Exists(draft.Path));
+        True(draft.Content.Contains("## 今日完成", StringComparison.Ordinal));
+
+        var renamedSection = draft.Document.Sections.First(
+            section => section.Title == "今日完成");
+        var renamed = await service.ReplaceHeadingAsync(
+            date,
+            renamedSection.Identity,
+            2,
+            "今日进展",
+            draft.Content);
+        True(!renamed.Existed);
+        True(!File.Exists(renamed.Path));
+        True(renamed.Content.Contains("## 今日进展", StringComparison.Ordinal));
+
+        var target = renamed.Document.Sections.First(
+            section => section.Title == "今日进展");
+        var withBody = await service.ReplaceBodyAsync(
+            date,
+            target.Identity,
+            "第一段真正的内容",
+            renamed.Content);
+        True(withBody.Existed);
+        True(File.Exists(withBody.Path));
+        True(withBody.Content.Contains("## 今日进展", StringComparison.Ordinal));
+        True(withBody.Content.Contains("第一段真正的内容", StringComparison.Ordinal));
+
+        var savedTarget = withBody.Document.Sections.First(
+            section => section.Title == "今日进展");
+        var cleared = await service.ReplaceBodyAsync(
+            date,
+            savedTarget.Identity,
+            " \n",
+            withBody.Content);
+        True(!cleared.Existed);
+        True(!File.Exists(cleared.Path));
+        True(cleared.Content.Contains("## 今日进展", StringComparison.Ordinal));
+
+        var blankThought = await service.AppendQuickThoughtAsync(
+            date,
+            new TimeOnly(9, 0),
+            "   ");
+        True(!blankThought.Existed);
+        True(!File.Exists(blankThought.Path));
+    }
+    finally
+    {
+        if (Directory.Exists(root))
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+}
+
+static async Task TestDeleteExistingOutlineOnly()
+{
+    var root = Path.Combine(
+        Path.GetTempPath(),
+        "ObsidianDiaryTests",
+        Guid.NewGuid().ToString("N"));
+    try
+    {
+        Directory.CreateDirectory(root);
+        var settings = AppSettings.CreateDefault();
+        settings.VaultPath = root;
+        var resolver = new DiaryPathResolver();
+        var service = new DiaryFileService(() => settings);
+        var outlineDate = new DateOnly(2026, 12, 11);
+        var blankDate = new DateOnly(2026, 12, 13);
+        var metadataOutlineDate = new DateOnly(2026, 12, 14);
+        var bodyDate = new DateOnly(2026, 12, 28);
+        var outlinePath = resolver.Resolve(settings, outlineDate);
+        var blankPath = resolver.Resolve(settings, blankDate);
+        var metadataOutlinePath = resolver.Resolve(settings, metadataOutlineDate);
+        var bodyPath = resolver.Resolve(settings, bodyDate);
+        var directory = Path.GetDirectoryName(outlinePath)!;
+        Directory.CreateDirectory(directory);
+        await File.WriteAllTextAsync(outlinePath, "## 今日完成\n### 工作\n## 碎碎念\n");
+        await File.WriteAllTextAsync(blankPath, " \r\n\r\n");
+        await File.WriteAllTextAsync(
+            metadataOutlinePath,
+            "---\ntags: [日记]\n---\n## 今日完成\n## 碎碎念\n");
+        const string bodyContent = "## 今日完成\n\n保留了正文\n";
+        await File.WriteAllTextAsync(bodyPath, bodyContent);
+        var unrelatedPath = Path.Combine(directory, "临时清单.md");
+        await File.WriteAllTextAsync(unrelatedPath, "## 待办\n");
+
+        var loadedOutline = await service.LoadAsync(outlineDate, createIfMissing: false);
+        True(!loadedOutline.Existed);
+        True(!File.Exists(outlinePath));
+
+        var deleted = await service.DeleteEmptyDiariesAsync();
+        Equal(2, deleted.Count);
+        True(!File.Exists(blankPath));
+        True(!File.Exists(metadataOutlinePath));
+        True(File.Exists(bodyPath));
+        Equal(bodyContent, await File.ReadAllTextAsync(bodyPath));
+        True(File.Exists(unrelatedPath));
+        Equal("## 待办\n", await File.ReadAllTextAsync(unrelatedPath));
+    }
+    finally
+    {
+        if (Directory.Exists(root))
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+}
+
 static async Task TestFileService()
 {
     var root = Path.Combine(Path.GetTempPath(), "ObsidianDiaryTests", Guid.NewGuid().ToString("N"));
@@ -268,8 +556,16 @@ static async Task TestFileService()
             StringComparison.Ordinal));
         var date = new DateOnly(2026, 12, 7);
         var snapshot = await service.LoadAsync(date, createIfMissing: true);
-        True(File.Exists(snapshot.Path));
+        True(!snapshot.Existed);
+        True(!File.Exists(snapshot.Path));
         True(snapshot.Content.Contains("## 今日完成", StringComparison.Ordinal));
+
+        var created = await service.AppendQuickThoughtAsync(
+            date,
+            new TimeOnly(8, 0),
+            "初始内容");
+        True(created.Existed);
+        True(File.Exists(created.Path));
 
         var crlfPath = snapshot.Path;
         await File.WriteAllTextAsync(
@@ -308,7 +604,12 @@ static async Task TestConflictOverwrite()
         ];
         var service = new DiaryFileService(() => settings);
         var date = new DateOnly(2026, 12, 7);
-        var snapshot = await service.LoadAsync(date, createIfMissing: true);
+        var created = await service.AppendQuickThoughtAsync(
+            date,
+            new TimeOnly(8, 0),
+            "初始内容");
+        True(created.Existed);
+        var snapshot = await service.LoadAsync(date, createIfMissing: false);
         var section = snapshot.Document.Sections.First(item => item.Title == "工作");
 
         File.WriteAllText(
@@ -368,6 +669,65 @@ static Task TestSettings()
     return Task.CompletedTask;
 }
 
+static async Task TestTimeGridCategories()
+{
+    var defaults = AppSettings.CreateDefault().TimeGridCategories;
+    Equal(6, defaults.Count);
+    Equal("学习:🟨", defaults[0].Name + ":" + defaults[0].Marker);
+    Equal("生活:🟦", defaults[1].Name + ":" + defaults[1].Marker);
+    Equal("运动:🟩", defaults[2].Name + ":" + defaults[2].Marker);
+    Equal("工作:🟧", defaults[3].Name + ":" + defaults[3].Marker);
+    Equal("娱乐:🟪", defaults[4].Name + ":" + defaults[4].Marker);
+    Equal("其他:🟫", defaults[5].Name + ":" + defaults[5].Marker);
+    Equal(9, TimeGridPalette.Colors.Count);
+
+    var normalized = new AppSettings
+    {
+        TimeGridCategories =
+        [
+            new TimeGridCategory(" 学习 ", "🟨"),
+            new TimeGridCategory("工作", "🟧"),
+            new TimeGridCategory("学习", "🟥"),
+            new TimeGridCategory("重复颜色", "🟧"),
+            new TimeGridCategory(" ", "🟩"),
+            new TimeGridCategory("无效颜色", "X")
+        ]
+    }.Normalize();
+    Equal(2, normalized.TimeGridCategories.Count);
+    Equal("学习:🟨", normalized.TimeGridCategories[0].Name
+        + ":" + normalized.TimeGridCategories[0].Marker);
+    Equal("工作:🟧", normalized.TimeGridCategories[1].Name
+        + ":" + normalized.TimeGridCategories[1].Marker);
+
+    var clone = normalized.Clone();
+    clone.TimeGridCategories[0] = new TimeGridCategory("专注", "🟥");
+    Equal("学习", normalized.TimeGridCategories[0].Name);
+
+    var root = Path.Combine(
+        Path.GetTempPath(),
+        "ObsidianDiaryTests",
+        Guid.NewGuid().ToString("N"));
+    var path = Path.Combine(root, "settings.json");
+    try
+    {
+        Directory.CreateDirectory(root);
+        await File.WriteAllTextAsync(
+            path,
+            "{\"Version\":1,\"VaultPath\":\"\",\"Template\":[]}");
+        var migrated = new SettingsStore(path).Load();
+        Equal(6, migrated.TimeGridCategories.Count);
+        Equal("学习:🟨", migrated.TimeGridCategories[0].Name
+            + ":" + migrated.TimeGridCategories[0].Marker);
+    }
+    finally
+    {
+        if (Directory.Exists(root))
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+}
+
 static async Task TestInPlaceRewrite()
 {
     var root = Path.Combine(
@@ -421,12 +781,20 @@ static Task TestSettingsStore()
         settings.VaultPath = Path.Combine(root, "vault");
         settings.PinWindowOnTop = true;
         settings.MainWindowHotkey = "Ctrl+Shift+Space";
+        settings.TimeGridCategories =
+        [
+            new TimeGridCategory("专注", "🟥"),
+            new TimeGridCategory("琐事", "🟫")
+        ];
         store.Save(settings);
 
         var loaded = store.Load();
         Equal(settings.VaultPath, loaded.VaultPath);
         True(loaded.PinWindowOnTop);
         Equal(settings.MainWindowHotkey, loaded.MainWindowHotkey);
+        Equal(2, loaded.TimeGridCategories.Count);
+        Equal("专注:🟥", loaded.TimeGridCategories[0].Name
+            + ":" + loaded.TimeGridCategories[0].Marker);
 
         File.WriteAllText(path, "{");
         var recovered = store.Load();

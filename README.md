@@ -1,14 +1,53 @@
-# Obsidian 日记
+# Obsidian 日记 1.0
 
-一个直接读写 Obsidian 每日 Markdown 笔记的 Windows 桌面工具。日记内容只保存在 vault 中，不使用 SQLite，也不做二次同步。
+一个直接读写 Obsidian 每日 Markdown 笔记的 Windows 桌面工具。日记只保存在 vault 中，不使用数据库，也不做二次同步。
 
-## 当前功能
+## 功能
 
-- 按标题层级显示和编辑 Markdown 日记。
-- 默认模板、标题新增、改名、层级调整和直接删除。
-- 页面内联碎碎念，以及 `Ctrl+Shift+D` 全局快捷输入；快捷输入框显示灰色“碎碎念”提示。
-- `Ctrl+Shift+Space` 呼出主窗口。
-- 历史日期、月历、置顶、托盘、单实例和可选开机启动。
+- 按 Markdown 标题层级显示和编辑每日笔记，保留 Frontmatter、其他标题和无法识别的内容。
+- 支持默认模板、标题新增、改名、层级调整、删除和章节目录维护。
+- 只有标题或 Frontmatter 的日期文件不会落盘；清空最后一段实际内容后自动删除。
+- 页面内联碎碎念，以及 `Ctrl+Shift+D` 全局快捷输入。
+- 半小时时间格支持当前时段、最近空闲历史时段、改时、可选内容、自动排序和退出时清理。
+- 时间格类别颜色可配置，预置学习、生活、运动、工作、娱乐和其他六类。
+- 历史日期、月历、置顶、托盘、单实例、全局快捷键和可选开机启动。
+
+## 数据约定
+
+日记路径为 `<vault>\<日记目录>\<YYYY>\<YYYY-MM-DD>.md`。
+
+时间格存放在 `## 时间格` 章节中，位于普通日记内容之后：
+
+```markdown
+## 时间格
+
+- 🟨 09:00–09:30　学习｜阅读
+- 🟧 09:30–10:00　工作｜整理需求
+```
+
+- 时间固定为半小时，不记录自由起止时间。
+- 空白时段不写占位行，记录始终按开始时间排序。
+- 类别必填，内容可选；未选择类别的草稿不会写入。
+- 时间格的编辑、选择器和保存逻辑集中在应用层的 `TimeGrid` partial 与 ViewModel 中，不散落在 XAML 后台。
+
+## 项目结构
+
+```text
+src/ObsidianDiary.Core/       平台无关的 Markdown、路径、设置与文件读写
+src/ObsidianDiary.App/        Avalonia Windows 桌面应用
+tests/ObsidianDiary.Core.Tests/ 使用临时隔离 vault 的核心回归测试
+tools/                        验证与发布脚本
+design-system/                界面视觉规范与样稿
+```
+
+应用层主要文件：
+
+- `MainWindow.axaml.cs`：窗口生命周期与普通标题模块交互。
+- `MainWindow.TimeGrid.cs`：时间格输入、类别/时间选择器、失焦与焦点管理。
+- `MainWindowViewModel*.cs`：页面状态、保存队列和模板管理。
+- `SettingsWindow*.cs`：常规设置、快捷键与时间格类别配置。
+- `TimeGridRowViewModel.cs`：单条时间格的状态、脏标记与显示文本。
+- `TimeGridViewModel.cs`：最近空闲时段、提交队列和自动保存。
 
 ## 开发
 
@@ -16,12 +55,12 @@
 
 ```powershell
 dotnet restore ObsidianDiary.sln
-dotnet build ObsidianDiary.sln
-dotnet run --project tests/ObsidianDiary.Core.Tests
-dotnet run --project src/ObsidianDiary.App
+dotnet build ObsidianDiary.sln -c Release
+dotnet run --project tests\ObsidianDiary.Core.Tests -c Release
+dotnet run --project src\ObsidianDiary.App
 ```
 
-开发检查应使用隔离测试 vault，不要连接个人正式日记目录。
+开发与界面检查必须使用隔离测试 vault，不要连接个人正式日记目录。
 
 ## 验证与发布
 
@@ -30,4 +69,4 @@ dotnet run --project src/ObsidianDiary.App
 .\tools\publish.ps1
 ```
 
-发布结果为 `dist\ObsidianDiary\ObsidianDiary.exe`。该版本依赖本机 .NET 10 Desktop Runtime，Release 发布不包含 PDB 符号文件。
+`verify.ps1` 会执行 Release 构建、格式检查和核心回归测试。`publish.ps1` 将依赖本机 .NET 10 Desktop Runtime 的单文件版本输出到 `dist\ObsidianDiary\ObsidianDiary.exe`，并清除 PDB 与历史热替换备份。

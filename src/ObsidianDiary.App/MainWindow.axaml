@@ -82,61 +82,53 @@
                 Background="Transparent"
                 Cursor="SizeAll"
                 PointerPressed="OnTitleBarPointerPressed" />
-        <Button x:Name="PinButton"
+        <ToggleButton x:Name="PinButton"
                 Grid.Column="6"
                 Classes="toolbar-icon"
                 Click="OnPinClick"
                 ToolTip.Tip="置顶窗口"
                 AutomationProperties.Name="置顶窗口">
-          <Path Width="13"
-                Height="13"
-                Stretch="Uniform"
-                Stroke="{Binding $parent[Button].Foreground}"
-                StrokeThickness="1.3"
-                Data="M16,9V4H17V3H7V4H8V9C8,10.66 6.66,12 5,12V14H11V21L12,22L13,21V14H19V12C17.34,12 16,10.66 16,9Z" />
-        </Button>
+          <Path Classes="window-control-icon pin-glyph"
+                Data="M5,1 L11,1 L10,2.5 L10,5 L13,8.5 L13,10 L9,10 L9,13 L7,13 L7,10 L3,10 L3,8.5 L6,5 L6,2.5 Z" />
+        </ToggleButton>
         <Button Grid.Column="7"
                 Classes="toolbar-icon"
                 Click="OnMinimizeClick"
                 ToolTip.Tip="最小化"
                 AutomationProperties.Name="最小化">
-          <Grid Width="14" Height="14">
-            <Border Width="10"
-                    Height="1.2"
-                    Margin="0,8,0,0"
-                    HorizontalAlignment="Center"
-                    VerticalAlignment="Top"
-                    Background="{Binding $parent[Button].Foreground}" />
-          </Grid>
+          <Path Classes="window-control-icon window-minimize-glyph"
+                Data="M1,6.3 L13,6.3 L13,7.7 L1,7.7 Z" />
         </Button>
         <Button Grid.Column="8"
                 Classes="toolbar-icon"
                 Click="OnMaximizeClick"
-                ToolTip.Tip="最大化"
-                AutomationProperties.Name="最大化">
-          <Path Width="12"
-                Height="12"
-                Stretch="Uniform"
-                Stroke="{Binding $parent[Button].Foreground}"
-                StrokeThickness="1.3"
-                Data="M2.5,2.5 L11.5,2.5 L11.5,11.5 L2.5,11.5 Z" />
+                ToolTip.Tip="最大化或还原"
+                AutomationProperties.Name="最大化或还原">
+          <Grid Width="14" Height="14">
+            <Path Classes="window-control-icon maximize-glyph" Data="M1,1 H11 V11 H1 Z" />
+            <Path Classes="window-control-icon restore-glyph" Data="M4,1 H13 V10 M1,4 H10 V13 H1 Z" />
+          </Grid>
         </Button>
         <Button Grid.Column="9"
-                Classes="toolbar-icon titlebar-close"
+                Classes="toolbar-icon window-close"
                 Click="OnCloseClick"
-                ToolTip.Tip="关闭到托盘"
-                AutomationProperties.Name="关闭到托盘">
-          <Path Width="12"
-                Height="12"
-                Stretch="Uniform"
-                Stroke="{Binding $parent[Button].Foreground}"
-                StrokeThickness="1.3"
-                Data="M3,3 L11,11 M11,3 L3,11" />
+                ToolTip.Tip="隐藏到托盘"
+                AutomationProperties.Name="隐藏到托盘">
+          <Path Classes="window-control-icon" Data="M1,1 L13,13 M13,1 L1,13" />
         </Button>
       </Grid>
     </Border>
 
     <Grid Grid.Row="1">
+      <Border x:Name="PageFocusSink"
+              Width="1"
+              Height="1"
+              Opacity="0"
+              Focusable="True"
+              IsTabStop="False"
+              IsHitTestVisible="False"
+              HorizontalAlignment="Left"
+              VerticalAlignment="Top" />
       <ScrollViewer IsVisible="{Binding ShowSetup}"
                     HorizontalScrollBarVisibility="Disabled">
         <Border Background="{StaticResource SurfaceBrush}"
@@ -163,35 +155,17 @@
       <ScrollViewer IsVisible="{Binding ShowEditor}"
                     HorizontalScrollBarVisibility="Disabled"
                     VerticalScrollBarVisibility="Auto">
-        <StackPanel MaxWidth="760"
-                    Margin="20,18,20,64"
+        <StackPanel MaxWidth="960"
+                    Margin="20,14,20,32"
                     HorizontalAlignment="Stretch"
-                    Spacing="24">
-          <Border IsVisible="{Binding HasError}"
-                  Background="{StaticResource DangerSurfaceBrush}"
-                  BorderBrush="{StaticResource DangerBorderBrush}"
-                  BorderThickness="1"
-                  CornerRadius="8"
-                  Padding="14,10">
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="{Binding ErrorMessage}"
-                         Classes="error"
-                         VerticalAlignment="Center" />
-              <Button Grid.Column="1"
-                      Classes="icon"
-                      Content="×"
-                      Command="{Binding DismissErrorCommand}"
-                      AutomationProperties.Name="关闭错误提示" />
-            </Grid>
-          </Border>
-
+                    Spacing="0">
           <StackPanel IsVisible="{Binding ShowEmptyState}"
                       Spacing="12"
                       Margin="0,32,0,16">
             <TextBlock Text="{Binding EmptyTitle}"
-                       FontSize="24"
+                       FontSize="22"
                        FontWeight="SemiBold" />
-            <Button Content="创建这篇日记"
+            <Button Content="开始写这篇日记"
                     Classes="primary"
                     HorizontalAlignment="Left"
                     Command="{Binding CreateTodayCommand}" />
@@ -201,8 +175,9 @@
                         HorizontalAlignment="Stretch">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="local:DiaryModuleViewModel">
-                <StackPanel Margin="0,0,0,16"
-                            Spacing="8"
+                <StackPanel Classes="module"
+                            Classes.compact="{Binding IsCompactModule}"
+                            Spacing="4"
                             HorizontalAlignment="Stretch">
                   <Grid IsVisible="{Binding ShowHeading}"
                         ColumnDefinitions="Auto,*,36">
@@ -216,34 +191,47 @@
                              Classes="heading"
                              Text="{Binding Title, Mode=TwoWay}"
                              FontSize="{Binding TitleFontSize}"
-                             local:EnterKeyCommand.Command="{Binding CommitTitleCommand}"
                              LostFocus="OnHeadingLostFocus"
                              AutomationProperties.Name="标题" />
                     <Button Grid.Column="2"
                             Classes="more"
+                            IsVisible="{Binding !IsQuickThoughts}"
                             Content="⋯"
                             Click="OnModuleMenuClick"
                             ToolTip.Tip="模块操作"
                             AutomationProperties.Name="模块操作" />
+                    <Button Grid.Column="2"
+                            Classes="content-add"
+                            IsVisible="{Binding IsQuickThoughts}"
+                            Click="OnBeginQuickThoughtClick"
+                            ToolTip.Tip="添加碎碎念"
+                            AutomationProperties.Name="添加碎碎念">
+                      <Path Width="12"
+                            Height="12"
+                            Stretch="Uniform"
+                            Stroke="{Binding $parent[Button].Foreground}"
+                            StrokeThickness="1.4"
+                            Data="M7,2 V12 M2,7 H12" />
+                    </Button>
                   </Grid>
 
                   <TextBox Classes="body"
                            Text="{Binding Body, Mode=TwoWay}"
-                           IsVisible="{Binding ShowRegularBody}"
+                           IsVisible="{Binding IsBodyEditorVisible}"
+                           Tag="regular-body"
                            MinHeight="28"
                            LostFocus="OnBodyLostFocus"
                            AutomationProperties.Name="模块正文" />
 
-                  <Grid IsVisible="{Binding ShowQuickThoughts}"
-                        RowDefinitions="Auto,Auto"
-                        RowSpacing="10">
-                    <ItemsControl Grid.Row="0"
-                                  ItemsSource="{Binding QuickThoughts}">
+                  <StackPanel IsVisible="{Binding ShowQuickThoughts}"
+                              Spacing="4">
+                    <ItemsControl ItemsSource="{Binding QuickThoughts}">
                       <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="local:QuickThoughtRowViewModel">
-                          <Grid ColumnDefinitions="76,*,36"
-                                Margin="0,0,0,6">
-                            <TextBox Classes="body"
+                          <Border Classes="record-row quick-thought-row">
+                            <Grid ColumnDefinitions="76,*,28"
+                                  ColumnSpacing="2">
+                            <TextBox Classes="record-inline-text"
                                      Text="{Binding Time, Mode=TwoWay}"
                                      IsVisible="{Binding IsStructured}"
                                      FontFamily="Cascadia Mono, Consolas"
@@ -252,48 +240,32 @@
                                      MaxLength="5"
                                      AutomationProperties.Name="时间" />
                             <TextBox Grid.Column="1"
-                                     Classes="body"
+                                     Classes="record-inline-text"
                                      Text="{Binding Text, Mode=TwoWay}"
-                                     MinHeight="34"
-                                     Margin="4,0,4,0"
                                      AutomationProperties.Name="碎碎念正文" />
                             <Button Grid.Column="2"
-                                    Classes="icon quick-delete"
+                                    Classes="row-delete"
                                     Content="×"
                                     Command="{Binding RemoveCommand}"
                                     ToolTip.Tip="删除这条碎碎念"
                                     AutomationProperties.Name="删除这条碎碎念" />
-                          </Grid>
+                            </Grid>
+                          </Border>
                         </DataTemplate>
                       </ItemsControl.ItemTemplate>
                     </ItemsControl>
 
-                    <StackPanel Grid.Row="1"
-                                Spacing="2">
-                      <TextBox Classes="body"
+                    <Grid Height="32"
+                          IsVisible="{Binding IsAddingQuickThought}">
+                      <TextBox Classes="body quick-thought-input quick-thought-new-input"
                                Text="{Binding NewQuickThought, Mode=TwoWay}"
-                               IsVisible="{Binding IsAddingQuickThought}"
-                               MinHeight="34"
+                               Tag="inline-quick-thought"
                                local:EnterKeyCommand.Command="{Binding AddQuickThoughtCommand}"
                                KeyDown="OnInlineQuickThoughtKeyDown"
                                LostFocus="OnInlineQuickThoughtLostFocus"
                                AutomationProperties.Name="新增碎碎念" />
-                      <Button Classes="ghost-action"
-                              Width="28"
-                              HorizontalAlignment="Left"
-                              IsVisible="{Binding !IsAddingQuickThought}"
-                              Click="OnBeginQuickThoughtClick"
-                              ToolTip.Tip="添加碎碎念"
-                              AutomationProperties.Name="添加碎碎念">
-                        <Path Width="12"
-                              Height="12"
-                              Stretch="Uniform"
-                              Stroke="{Binding $parent[Button].Foreground}"
-                              StrokeThickness="1.3"
-                              Data="M7,2 V12 M2,7 H12" />
-                      </Button>
-                    </StackPanel>
-                  </Grid>
+                    </Grid>
+                  </StackPanel>
 
                   <TextBlock Text="{Binding ErrorText}"
                              Classes="error"
@@ -303,13 +275,178 @@
             </ItemsControl.ItemTemplate>
           </ItemsControl>
 
-          <Button Content="+ 标题"
-                  Classes="ghost-action"
-                  HorizontalAlignment="Left"
-                  Padding="4,0"
-                  Command="{Binding AddTopLevelHeadingCommand}" />
+          <StackPanel Classes="module time-grid-module"
+                      IsVisible="{Binding ShowTimeGrid}"
+                      Spacing="4"
+                      HorizontalAlignment="Stretch">
+            <Grid ColumnDefinitions="Auto,*,36">
+              <TextBlock Text="##"
+                         Width="32"
+                         Classes="muted"
+                         FontFamily="Cascadia Mono, Consolas"
+                         FontSize="12"
+                         VerticalAlignment="Center" />
+              <TextBox Grid.Column="1"
+                       Classes="heading"
+                       Text="时间格"
+                       FontSize="17"
+                       IsReadOnly="True"
+                       IsHitTestVisible="False"
+                       Focusable="False"
+                       AutomationProperties.Name="时间格标题" />
+              <Button Grid.Column="2"
+                      Classes="content-add"
+                      Click="OnAddTimeGridClick"
+                      ToolTip.Tip="记录当前半小时"
+                      AutomationProperties.Name="新建时间格">
+                <Path Width="12"
+                      Height="12"
+                      Stretch="Uniform"
+                      Stroke="{Binding $parent[Button].Foreground}"
+                      StrokeThickness="1.4"
+                      Data="M7,2 V12 M2,7 H12" />
+              </Button>
+            </Grid>
+
+            <TextBlock Text="{Binding TimeGrid.Notice}"
+                       IsVisible="{Binding TimeGrid.HasNotice}"
+                       Classes="secondary"
+                       FontSize="12"
+                       Margin="32,0,0,0"
+                       TextWrapping="Wrap" />
+
+            <ItemsControl ItemsSource="{Binding TimeGrid.Rows}"
+                          Margin="-4,0"
+                          HorizontalAlignment="Stretch">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="local:TimeGridRowViewModel">
+                  <Border Classes="record-row time-grid-line"
+                          GotFocus="OnTimeGridRowGotFocus"
+                          LostFocus="OnTimeGridRowLostFocus">
+                    <Grid ColumnDefinitions="20,94,Auto,*,28"
+                          ColumnSpacing="2">
+                      <TextBlock Text="{Binding Marker}"
+                                 FontFamily="Segoe UI Emoji"
+                                 FontSize="16"
+                                 HorizontalAlignment="Center"
+                                 VerticalAlignment="Center" />
+
+                      <Button Grid.Column="1"
+                              Classes="time-grid-inline-control time-grid-time"
+                              Click="OnTimeGridTimeClick"
+                              ToolTip.Tip="调整半小时时间"
+                              AutomationProperties.Name="调整半小时时间">
+                        <StackPanel Orientation="Horizontal"
+                                    Spacing="2">
+                          <TextBlock Text="{Binding TimeRangeLabel}"
+                                     FontFamily="Cascadia Mono, Consolas"
+                                     FontSize="12"
+                                     VerticalAlignment="Center" />
+                          <TextBlock Classes="time-grid-caret"
+                                     Text="▾"
+                                     FontSize="10"
+                                     VerticalAlignment="Center" />
+                        </StackPanel>
+                      </Button>
+
+                      <Button Grid.Column="2"
+                              Classes="time-grid-inline-control time-grid-category-dropdown"
+                              Click="OnTimeGridCategoryDropdownClick"
+                              ToolTip.Tip="选择类别"
+                              AutomationProperties.Name="选择时间格类别">
+                        <StackPanel Orientation="Horizontal"
+                                    Spacing="2">
+                          <TextBlock Text="类别"
+                                     Classes="secondary time-grid-category-placeholder"
+                                     FontSize="13"
+                                     IsVisible="{Binding !HasCategory}"
+                                     VerticalAlignment="Center" />
+                          <TextBlock Text="{Binding Category}"
+                                     FontSize="13"
+                                     IsVisible="{Binding HasCategory}"
+                                     VerticalAlignment="Center" />
+                          <TextBlock Classes="time-grid-caret"
+                                     Text="▾"
+                                     FontSize="10"
+                                     VerticalAlignment="Center" />
+                        </StackPanel>
+                      </Button>
+
+                      <TextBox Grid.Column="3"
+                               Classes="record-inline-text"
+                               Text="{Binding Content, Mode=TwoWay}"
+                               FontSize="15"
+                               AcceptsReturn="False"
+                               TextWrapping="Wrap"
+                               GotFocus="OnTimeGridRowGotFocus"
+                               KeyDown="OnTimeGridEditorKeyDown"
+                               AutomationProperties.Name="时间格内容" />
+
+                      <Button Grid.Column="4"
+                              Classes="row-delete"
+                              Content="×"
+                              Click="OnTimeGridDeleteClick"
+                              ToolTip.Tip="删除这条时间格"
+                              AutomationProperties.Name="删除这条时间格" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+
+          <Button Classes="page-add"
+                  Command="{Binding AddTopLevelHeadingCommand}"
+                  ToolTip.Tip="添加标题"
+                  AutomationProperties.Name="添加标题">
+            <StackPanel Orientation="Horizontal"
+                        Spacing="6">
+              <Path Width="12"
+                    Height="12"
+                    Stretch="Uniform"
+                    Stroke="{Binding $parent[Button].Foreground}"
+                    StrokeThickness="1.4"
+                    Data="M7,2 V12 M2,7 H12" />
+              <TextBlock Text="添加标题"
+                         Foreground="{Binding $parent[Button].Foreground}"
+                         FontSize="13"
+                         VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
         </StackPanel>
       </ScrollViewer>
+
+      <Border IsVisible="{Binding HasError}"
+              ZIndex="20"
+              MaxWidth="960"
+              Margin="20,10,20,0"
+              Padding="14,10"
+              HorizontalAlignment="Center"
+              VerticalAlignment="Top"
+              Background="{StaticResource DangerSurfaceBrush}"
+              BorderBrush="{StaticResource DangerBorderBrush}"
+              BorderThickness="1"
+              CornerRadius="8">
+        <Grid RowDefinitions="Auto,Auto"
+              RowSpacing="8">
+          <TextBlock Text="{Binding ErrorMessage}"
+                     Classes="error" />
+          <StackPanel Grid.Row="1"
+                      Orientation="Horizontal"
+                      Spacing="4"
+                      HorizontalAlignment="Right">
+            <Button Content="重试"
+                    Classes="secondary"
+                    IsVisible="{Binding CanRetryError}"
+                    Command="{Binding RetryErrorCommand}" />
+            <Button Content="打开设置"
+                    Click="OnSettingsClick" />
+            <Button Content="关闭"
+                    Click="OnDismissErrorClick"
+                    AutomationProperties.Name="关闭错误提示" />
+          </StackPanel>
+        </Grid>
+      </Border>
 
     </Grid>
   </Grid>

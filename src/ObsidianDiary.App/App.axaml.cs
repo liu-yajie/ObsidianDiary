@@ -63,8 +63,25 @@ internal sealed partial class App : Application
             ShowQuickThought,
             () =>
             {
-                _mainWindow?.AllowClose();
-                desktop.Shutdown();
+                Dispatcher.UIThread.Post(async () =>
+                {
+                    try
+                    {
+                        if (_mainWindow is not null
+                            && !await _mainWindow.FlushPendingSavesAsync())
+                        {
+                            ShowMainWindow();
+                            return;
+                        }
+                        _mainWindow?.AllowClose();
+                        desktop.Shutdown();
+                    }
+                    catch (Exception exception)
+                    {
+                        _mainWindow?.ReportError(exception.Message);
+                        ShowMainWindow();
+                    }
+                });
             });
         RegisterHotkeys();
 

@@ -28,23 +28,34 @@ public sealed record DiarySection(
         !IsPreamble
         && Level == 2
         && string.Equals(Title, AppSettings.QuickThoughtsHeading, StringComparison.Ordinal);
+
+    public bool IsTimeGrid =>
+        !IsPreamble
+        && Level == 2
+        && string.Equals(Title, AppSettings.TimeGridHeading, StringComparison.Ordinal);
 }
 
 public sealed partial class DiaryMarkdown
 {
     private readonly List<DiarySection> _sections;
 
-    private DiaryMarkdown(string content, int frontmatterEnd, IReadOnlyList<DiarySection> sections)
+    private DiaryMarkdown(
+        string content,
+        int frontmatterEnd,
+        IReadOnlyList<DiarySection> sections,
+        bool hasContent)
     {
         Content = content;
         FrontmatterEnd = frontmatterEnd;
         _sections = sections.ToList();
         NewLine = TextFileCodec.DetectNewLine(content);
+        HasContent = hasContent;
     }
 
     public string Content { get; }
     public int FrontmatterEnd { get; }
     public string NewLine { get; }
+    public bool HasContent { get; }
     public IReadOnlyList<DiarySection> Sections => _sections;
 
     public static DiaryMarkdown Parse(string content)
@@ -141,7 +152,12 @@ public sealed partial class DiaryMarkdown
                 content[row.End..bodyEnd]));
         }
 
-        return new DiaryMarkdown(content, frontmatterEnd, sections);
+        var headingStarts = headingRows.Select(row => row.Start).ToHashSet();
+        var hasContent = lines.Any(line =>
+            line.Start >= frontmatterEnd
+            && !string.IsNullOrWhiteSpace(line.Text)
+            && !headingStarts.Contains(line.Start));
+        return new DiaryMarkdown(content, frontmatterEnd, sections, hasContent);
     }
 
     public string EditorBody(DiarySection section) =>
@@ -264,11 +280,14 @@ public sealed partial class DiaryMarkdown
         if (anchorIdentity is null)
         {
             title = MakeSiblingTitleUnique(title, 2, parentOrder: 0);
-            var separator = Content.Length == 0 || Content.EndsWith('\n')
+            var timeGrid = _sections.FirstOrDefault(section => section.IsTimeGrid);
+            var appendAt = timeGrid?.HeadingStart ?? Content.Length;
+            var separator = appendAt == 0
+                            || Content[Math.Max(0, appendAt - 1)] == '\n'
                 ? string.Empty
                 : NewLine;
             var inserted = separator + "## " + title + NewLine;
-            var appendedContent = Content + inserted;
+            var appendedContent = Content.Insert(appendAt, inserted);
             var appendedDocument = Parse(appendedContent);
             var appendedSection = appendedDocument.Sections.Last(section =>
                 !section.IsPreamble
@@ -323,6 +342,44 @@ public sealed partial class DiaryMarkdown
                + NewLine;
     }
 
+    public string ReplaceTimeGrid(string body)
+    {
+        var normalized = TextFileCodec
+            .NormalizeLineEndings(body ?? string.Empty, NewLine)
+            .Trim('\r', '\n');
+        var section = _sections.FirstOrDefault(item => item.IsTimeGrid);
+        if (normalized.Length == 0)
+        {
+            return section is null ? Content : RemoveSection(section);
+        }
+
+        if (section is not null)
+        {
+            return Parse(RemoveSection(section)).ReplaceTimeGrid(normalized);
+        }
+
+        var trailingLineFeeds = 0;
+        for (var index = Content.Length - 1;
+             index >= 0 && Content[index] is '\r' or '\n';
+             index--)
+        {
+            if (Content[index] == '\n')
+            {
+                trailingLineFeeds++;
+            }
+        }
+        var separator = Content.Length == 0 || trailingLineFeeds >= 2
+            ? string.Empty
+            : trailingLineFeeds == 1
+                ? NewLine
+                : NewLine + NewLine;
+        return Content
+               + separator
+               + "## " + AppSettings.TimeGridHeading + NewLine
+               + NewLine
+               + normalized + NewLine;
+    }
+
     public string AppendQuickThought(string content, TimeOnly time, string text)
     {
         var document = Parse(content).EnsureQuickThoughtsDocument();
@@ -365,6 +422,21 @@ public sealed partial class DiaryMarkdown
         _sections.Any(section => section.IsQuickThoughts)
             ? this
             : Parse(EnsureQuickThoughts());
+
+    private string RemoveSection(DiarySection section)
+    {
+        var before = Content[..section.HeadingStart].TrimEnd('\r', '\n');
+        var after = Content[section.BodyEnd..];
+        if (after.Length == 0)
+        {
+            return before.Length == 0 ? string.Empty : before + NewLine;
+        }
+        if (before.Length == 0)
+        {
+            return after;
+        }
+        return before + NewLine + NewLine + after;
+    }
 
     private string MakeSiblingTitleUnique(
         string requested,

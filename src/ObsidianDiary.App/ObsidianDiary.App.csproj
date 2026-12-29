@@ -9,7 +9,7 @@
     <AssemblyTitle>Obsidian 日记</AssemblyTitle>
     <Product>Obsidian 日记</Product>
     <Description>直接编辑 Obsidian 每日笔记的 Windows 桌面工具</Description>
-    <Version>0.1.0</Version>
+    <Version>1.0.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="12.1.6" />

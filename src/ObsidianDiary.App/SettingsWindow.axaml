@@ -36,16 +36,39 @@
         <Border Height="1" Background="{StaticResource DividerBrush}" />
 
         <StackPanel Spacing="10">
-          <TextBlock Text="软件快捷键" Classes="label" />
-          <TextBox x:Name="MainWindowHotkeyBox"
-                   Classes="field"
-                   PlaceholderText="Ctrl+Shift+Space" />
-          <TextBlock Text="碎碎念快捷键"
-                     Classes="label"
-                     Margin="0,4,0,0" />
-          <TextBox x:Name="HotkeyBox"
-                   Classes="field"
-                   PlaceholderText="Ctrl+Shift+D" />
+          <StackPanel Spacing="6">
+            <TextBlock Text="软件快捷键" Classes="label" />
+            <TextBox x:Name="MainWindowHotkeyBox"
+                     Classes="field hotkey-recorder"
+                     IsReadOnly="True"
+                     PlaceholderText="点击后按下快捷键"
+                     GotFocus="OnHotkeyBoxGotFocus"
+                     LostFocus="OnHotkeyBoxLostFocus"
+                     KeyDown="OnHotkeyBoxKeyDown"
+                     TextChanged="OnHotkeyTextChanged" />
+            <TextBlock x:Name="MainWindowHotkeyStatus"
+                       Classes="hotkey-status"
+                       IsVisible="False" />
+          </StackPanel>
+          <StackPanel Spacing="6"
+                      Margin="0,4,0,0">
+            <TextBlock Text="碎碎念快捷键" Classes="label" />
+            <TextBox x:Name="HotkeyBox"
+                     Classes="field hotkey-recorder"
+                     IsReadOnly="True"
+                     PlaceholderText="点击后按下快捷键"
+                     GotFocus="OnHotkeyBoxGotFocus"
+                     LostFocus="OnHotkeyBoxLostFocus"
+                     KeyDown="OnHotkeyBoxKeyDown"
+                     TextChanged="OnHotkeyTextChanged" />
+            <TextBlock x:Name="QuickHotkeyStatus"
+                       Classes="hotkey-status"
+                       IsVisible="False" />
+          </StackPanel>
+          <TextBlock Text="点击快捷键框后直接按下组合键；Esc 取消当前录制。"
+                     Classes="secondary"
+                     FontSize="12"
+                     Margin="0,2,0,0" />
         </StackPanel>
 
         <Border Height="1" Background="{StaticResource DividerBrush}" />
@@ -73,6 +96,29 @@
                        LineHeight="22"
                        TextWrapping="Wrap" />
           </Border>
+        </StackPanel>
+
+        <Border Height="1" Background="{StaticResource DividerBrush}" />
+
+        <StackPanel Spacing="10">
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+            <TextBlock Text="时间格类别"
+                       Classes="label"
+                       VerticalAlignment="Center" />
+            <Button Grid.Column="1"
+                    Content="恢复默认类别"
+                    Click="OnResetTimeGridCategoriesClick" />
+            <Button Grid.Column="2"
+                    Classes="secondary"
+                    Content="+ 添加类别"
+                    Click="OnAddTimeGridCategoryClick" />
+          </Grid>
+          <StackPanel x:Name="TimeGridCategoryList"
+                      Spacing="8" />
+          <TextBlock Text="每个类别使用一种彩色符号。点击左侧符号可更换颜色，类别名称可直接修改。"
+                     Classes="secondary"
+                     FontSize="12"
+                     TextWrapping="Wrap" />
         </StackPanel>
 
       </StackPanel>
