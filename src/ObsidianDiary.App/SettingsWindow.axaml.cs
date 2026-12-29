@@ -62,14 +62,18 @@ internal sealed partial class SettingsWindow : Window
     private async void OnSaveClick(object? sender, RoutedEventArgs e)
     {
         ErrorText.IsVisible = false;
+        SaveStatusText.IsVisible = false;
         if (!ValidateHotkeys(checkAvailability: true))
         {
             _invalidHotkeyBox?.Focus();
             return;
         }
+        var settingsSaved = false;
+        var settingsNotified = false;
         try
         {
             var settings = _services.Settings.Clone();
+            var sourceNames = _services.Settings.ModuleNames;
             var quickThoughtsHeading = (QuickThoughtsHeadingBox.Text ?? string.Empty).Trim();
             var timeGridHeading = (TimeGridHeadingBox.Text ?? string.Empty).Trim();
             ValidateModuleHeadings(
@@ -120,15 +124,70 @@ internal sealed partial class SettingsWindow : Window
             {
                 throw new InvalidOperationException("两个快捷键不能相同。");
             }
-            _services.SaveSettings(settings);
+            _services.SaveSettings(settings, notify: false);
+            settingsSaved = true;
+            _template = settings.Template
+                .Select(item => new TemplateHeading(item.Level, item.Text))
+                .ToList();
+            SetSavingState(true, "正在保存设置…");
+            var migration = new DiaryModuleMigrationResult(0, 0, [], []);
+            if (settings.VaultPath.Length > 0)
+            {
+                var migrationProgress = new Progress<DiaryMigrationProgress>(value =>
+                {
+                    SaveStatusText.Text =
+                        $"正在更新历史日记：已检查 {value.ScannedFiles} 篇，已更新 {value.UpdatedFiles} 篇…";
+                });
+                migration = await _services.ModuleMigration.RenameAsync(
+                    settings,
+                    sourceNames,
+                    migrationProgress);
+            }
+            _services.NotifySettingsChanged();
+            settingsNotified = true;
+            SetSavingState(false, null);
+            if (migration.Conflicts.Count > 0 || migration.Failures.Count > 0)
+            {
+                ErrorText.Text = FormatMigrationIssues(migration);
+                ErrorText.IsVisible = true;
+                return;
+            }
             Close();
         }
         catch (Exception exception)
         {
             AppLog.Write(exception, "Settings save failed");
+            if (settingsSaved && !settingsNotified)
+            {
+                _services.NotifySettingsChanged();
+            }
+            SetSavingState(false, null);
             ErrorText.Text = exception.Message;
             ErrorText.IsVisible = true;
         }
+    }
+
+    private void SetSavingState(bool saving, string? status)
+    {
+        SaveButton.IsEnabled = !saving;
+        CancelButton.IsEnabled = !saving;
+        SaveStatusText.Text = status ?? string.Empty;
+        SaveStatusText.IsVisible = saving;
+    }
+
+    private static string FormatMigrationIssues(DiaryModuleMigrationResult migration)
+    {
+        var issues = migration.Conflicts
+            .Concat(migration.Failures)
+            .Select(issue =>
+                $"{Path.GetFileNameWithoutExtension(issue.Path)}：{issue.Reason}")
+            .ToList();
+        var visible = issues.Take(6).ToList();
+        return $"设置已保存并更新 {migration.UpdatedFiles} 篇日记，但以下文件未自动更新：\n"
+               + string.Join("\n", visible)
+               + (issues.Count > visible.Count
+                   ? $"\n另有 {issues.Count - visible.Count} 个文件未列出。"
+                   : string.Empty);
     }
 
     private void OnResetTemplateClick(object? sender, RoutedEventArgs e)

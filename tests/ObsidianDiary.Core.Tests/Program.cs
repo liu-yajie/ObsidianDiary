@@ -806,6 +806,40 @@ static async Task TestConfigurableModuleHeadings()
             legacyUpdated.Content);
         True(legacyGrid.Content.Contains("## 时间格", StringComparison.Ordinal));
         True(!legacyGrid.Content.Contains("## 时间账本", StringComparison.Ordinal));
+
+        var conflictDate = date.AddDays(-2);
+        var conflictPath = new DiaryPathResolver().Resolve(settings, conflictDate);
+        var conflictContent =
+            "## 记录\n\n普通内容\n\n## 日志\n\n- 06:00 旧记录\n\n## 时间账本\n\n- 🟨 06:00–06:30　学习";
+        await File.WriteAllTextAsync(conflictPath, conflictContent);
+
+        var sourceNames = settings.ModuleNames;
+        var renamedSettings = settings.Clone();
+        renamedSettings.RenameQuickThoughtsHeading("记录");
+        renamedSettings.RenameTimeGridHeading("用时");
+        renamedSettings.Normalize();
+        var migrationResult = await new DiaryModuleMigrationService().RenameAsync(
+            renamedSettings,
+            sourceNames);
+        Equal(3, migrationResult.ScannedFiles);
+        Equal(2, migrationResult.UpdatedFiles);
+        Equal(1, migrationResult.Conflicts.Count);
+        Equal(0, migrationResult.Failures.Count);
+        True(migrationResult.Conflicts[0].Path.EndsWith(
+            $"{conflictDate:yyyy-MM-dd}.md",
+            StringComparison.Ordinal));
+        Equal(conflictContent, await File.ReadAllTextAsync(conflictPath));
+        True((await File.ReadAllTextAsync(withGrid.Path)).Contains(
+            "## 记录",
+            StringComparison.Ordinal));
+        True((await File.ReadAllTextAsync(withGrid.Path)).Contains(
+            "## 用时",
+            StringComparison.Ordinal));
+        var migratedLegacy = await File.ReadAllTextAsync(legacyPath);
+        True(migratedLegacy.Contains("## 记录", StringComparison.Ordinal));
+        True(migratedLegacy.Contains("## 用时", StringComparison.Ordinal));
+        True(!migratedLegacy.Contains("## 碎碎念", StringComparison.Ordinal));
+        True(!migratedLegacy.Contains("## 时间格", StringComparison.Ordinal));
     }
     finally
     {

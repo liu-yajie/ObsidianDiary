@@ -11,20 +11,28 @@ internal sealed class AppServices
         Store = store;
         _settings = store.Load().Clone().Normalize();
         Diary = new DiaryFileService(() => _settings);
+        ModuleMigration = new DiaryModuleMigrationService();
     }
 
     public SettingsStore Store { get; }
     public AppSettings Settings => _settings;
     public DiaryFileService Diary { get; }
+    public DiaryModuleMigrationService ModuleMigration { get; }
     public event EventHandler<AppSettings>? SettingsChanged;
 
-    public void SaveSettings(AppSettings settings)
+    public void SaveSettings(AppSettings settings, bool notify = true)
     {
         var next = settings.Clone().Normalize();
         Store.Save(next);
         _settings = next;
-        SettingsChanged?.Invoke(this, next);
+        if (notify)
+        {
+            SettingsChanged?.Invoke(this, next);
+        }
     }
+
+    public void NotifySettingsChanged() =>
+        SettingsChanged?.Invoke(this, _settings);
 
     public void SaveWindowPinned(bool pinned)
     {
