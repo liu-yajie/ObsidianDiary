@@ -6,15 +6,38 @@
         Height="620"
         MinWidth="520"
         MinHeight="480"
+        WindowDecorations="BorderOnly"
         WindowStartupLocation="CenterOwner">
-  <Grid RowDefinitions="*,Auto">
-    <ScrollViewer Grid.Row="0"
+  <Grid RowDefinitions="40,*,Auto">
+    <Border Grid.Row="0"
+            BorderBrush="{StaticResource DividerBrush}"
+            BorderThickness="0,0,0,1"
+            Background="{StaticResource CanvasBrush}"
+            PointerPressed="OnTitleBarPointerPressed">
+      <Grid ColumnDefinitions="*,32"
+            Margin="16,0,4,0">
+        <TextBlock Text="设置"
+                   FontSize="14"
+                   FontWeight="SemiBold"
+                   VerticalAlignment="Center" />
+        <Button Grid.Column="1"
+                Classes="toolbar-icon window-close"
+                Click="OnTitleBarCloseClick"
+                ToolTip.Tip="关闭"
+                AutomationProperties.Name="关闭设置">
+          <Path Classes="window-control-icon"
+                Data="M1,1 L13,13 M13,1 L1,13" />
+        </Button>
+      </Grid>
+    </Border>
+
+    <ScrollViewer Grid.Row="1"
                   HorizontalScrollBarVisibility="Disabled">
       <StackPanel MaxWidth="620"
-                  Margin="28,28,28,36"
-                  Spacing="28">
-        <StackPanel Spacing="10">
-          <TextBlock Text="Obsidian Vault" Classes="label" />
+                  Margin="24,18,24,24"
+                  Spacing="16">
+        <StackPanel Spacing="8">
+          <TextBlock Text="Obsidian Vault" Classes="settings-section" />
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
             <TextBox x:Name="VaultPathBox"
                      Classes="field"
@@ -35,9 +58,9 @@
 
         <Border Height="1" Background="{StaticResource DividerBrush}" />
 
-        <StackPanel Spacing="10">
+        <StackPanel Spacing="8">
           <StackPanel Spacing="6">
-            <TextBlock Text="软件快捷键" Classes="label" />
+            <TextBlock Text="软件快捷键" Classes="settings-section" />
             <TextBox x:Name="MainWindowHotkeyBox"
                      Classes="field hotkey-recorder"
                      IsReadOnly="True"
@@ -78,10 +101,44 @@
 
         <Border Height="1" Background="{StaticResource DividerBrush}" />
 
-        <StackPanel Spacing="10">
+        <StackPanel Spacing="8">
+          <TextBlock Text="固定模块名称" Classes="settings-section" />
+          <Grid ColumnDefinitions="96,*"
+                RowDefinitions="Auto,Auto"
+                ColumnSpacing="8"
+                RowSpacing="8">
+            <TextBlock Text="碎碎念"
+                       Classes="secondary"
+                       FontSize="13"
+                       VerticalAlignment="Center" />
+            <TextBox x:Name="QuickThoughtsHeadingBox"
+                     Grid.Column="1"
+                     Classes="field"
+                     PlaceholderText="碎碎念" />
+            <TextBlock Grid.Row="1"
+                       Text="时间格"
+                       Classes="secondary"
+                       FontSize="13"
+                       VerticalAlignment="Center" />
+            <TextBox x:Name="TimeGridHeadingBox"
+                     Grid.Row="1"
+                     Grid.Column="1"
+                     Classes="field"
+                     PlaceholderText="时间格" />
+          </Grid>
+          <TextBlock Text="用于新建日记和新写入的固定模块；历史日记中的旧名称继续兼容。"
+                     Classes="secondary"
+                     FontSize="12"
+                     TextWrapping="Wrap" />
+        </StackPanel>
+
+        <Border Height="1" Background="{StaticResource DividerBrush}" />
+
+        <StackPanel Spacing="8">
           <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Text="默认模板" Classes="label" />
+            <TextBlock Text="默认模板" Classes="settings-section" />
             <Button Grid.Column="1"
+                    Classes="secondary"
                     Content="恢复初始模板"
                     Click="OnResetTemplateClick" />
           </Grid>
@@ -100,12 +157,13 @@
 
         <Border Height="1" Background="{StaticResource DividerBrush}" />
 
-        <StackPanel Spacing="10">
+        <StackPanel Spacing="8">
           <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
             <TextBlock Text="时间格类别"
-                       Classes="label"
+                       Classes="settings-section"
                        VerticalAlignment="Center" />
             <Button Grid.Column="1"
+                    Classes="secondary"
                     Content="恢复默认类别"
                     Click="OnResetTimeGridCategoriesClick" />
             <Button Grid.Column="2"
@@ -124,10 +182,10 @@
       </StackPanel>
     </ScrollViewer>
 
-    <Border Grid.Row="1"
+    <Border Grid.Row="2"
             BorderBrush="{StaticResource DividerBrush}"
             BorderThickness="0,1,0,0"
-            Padding="24,14">
+            Padding="20,12">
       <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
         <TextBlock x:Name="ErrorText"
                    Classes="error"

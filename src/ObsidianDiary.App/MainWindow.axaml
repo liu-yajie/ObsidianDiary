@@ -159,18 +159,6 @@
                     Margin="20,14,20,32"
                     HorizontalAlignment="Stretch"
                     Spacing="0">
-          <StackPanel IsVisible="{Binding ShowEmptyState}"
-                      Spacing="12"
-                      Margin="0,32,0,16">
-            <TextBlock Text="{Binding EmptyTitle}"
-                       FontSize="22"
-                       FontWeight="SemiBold" />
-            <Button Content="开始写这篇日记"
-                    Classes="primary"
-                    HorizontalAlignment="Left"
-                    Command="{Binding CreateTodayCommand}" />
-          </StackPanel>
-
           <ItemsControl ItemsSource="{Binding Modules}"
                         HorizontalAlignment="Stretch">
             <ItemsControl.ItemTemplate>
@@ -190,6 +178,7 @@
                     <TextBox Grid.Column="1"
                              Classes="heading"
                              Text="{Binding Title, Mode=TwoWay}"
+                             IsReadOnly="{Binding IsQuickThoughts}"
                              FontSize="{Binding TitleFontSize}"
                              LostFocus="OnHeadingLostFocus"
                              AutomationProperties.Name="标题" />
@@ -288,7 +277,7 @@
                          VerticalAlignment="Center" />
               <TextBox Grid.Column="1"
                        Classes="heading"
-                       Text="时间格"
+                       Text="{Binding TimeGrid.Heading}"
                        FontSize="17"
                        IsReadOnly="True"
                        IsHitTestVisible="False"

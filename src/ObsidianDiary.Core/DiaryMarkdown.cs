@@ -24,15 +24,8 @@ public sealed record DiarySection(
     public SectionIdentity Identity =>
         new(IsPreamble, Order, Level, Title, Occurrence);
 
-    public bool IsQuickThoughts =>
-        !IsPreamble
-        && Level == 2
-        && string.Equals(Title, AppSettings.QuickThoughtsHeading, StringComparison.Ordinal);
-
-    public bool IsTimeGrid =>
-        !IsPreamble
-        && Level == 2
-        && string.Equals(Title, AppSettings.TimeGridHeading, StringComparison.Ordinal);
+    public bool IsQuickThoughts { get; init; }
+    public bool IsTimeGrid { get; init; }
 }
 
 public sealed partial class DiaryMarkdown
@@ -43,24 +36,30 @@ public sealed partial class DiaryMarkdown
         string content,
         int frontmatterEnd,
         IReadOnlyList<DiarySection> sections,
-        bool hasContent)
+        bool hasContent,
+        DiaryModuleNames moduleNames)
     {
         Content = content;
         FrontmatterEnd = frontmatterEnd;
         _sections = sections.ToList();
         NewLine = TextFileCodec.DetectNewLine(content);
         HasContent = hasContent;
+        ModuleNames = moduleNames;
     }
 
     public string Content { get; }
     public int FrontmatterEnd { get; }
     public string NewLine { get; }
     public bool HasContent { get; }
+    public DiaryModuleNames ModuleNames { get; }
     public IReadOnlyList<DiarySection> Sections => _sections;
 
-    public static DiaryMarkdown Parse(string content)
+    public static DiaryMarkdown Parse(
+        string content,
+        DiaryModuleNames? moduleNames = null)
     {
         content ??= string.Empty;
+        moduleNames ??= DiaryModuleNames.Default;
         var lines = EnumerateLines(content).ToList();
         var frontmatterEnd = DetectFrontmatterEnd(lines);
 
@@ -149,7 +148,11 @@ public sealed partial class DiaryMarkdown
                 row.End,
                 row.End,
                 bodyEnd,
-                content[row.End..bodyEnd]));
+                content[row.End..bodyEnd])
+            {
+                IsQuickThoughts = moduleNames.MatchesQuickThoughts(row.Level, row.Title),
+                IsTimeGrid = moduleNames.MatchesTimeGrid(row.Level, row.Title)
+            });
         }
 
         var headingStarts = headingRows.Select(row => row.Start).ToHashSet();
@@ -157,7 +160,12 @@ public sealed partial class DiaryMarkdown
             line.Start >= frontmatterEnd
             && !string.IsNullOrWhiteSpace(line.Text)
             && !headingStarts.Contains(line.Start));
-        return new DiaryMarkdown(content, frontmatterEnd, sections, hasContent);
+        return new DiaryMarkdown(
+            content,
+            frontmatterEnd,
+            sections,
+            hasContent,
+            moduleNames);
     }
 
     public string EditorBody(DiarySection section) =>
@@ -222,9 +230,8 @@ public sealed partial class DiaryMarkdown
             throw new InvalidOperationException("文首内容没有标题。");
         }
         if (section.IsQuickThoughts
-            && (level != 2
-                || !string.Equals(title.Trim(), AppSettings.QuickThoughtsHeading,
-                    StringComparison.Ordinal)))
+            && (level != section.Level
+                || !string.Equals(title.Trim(), section.Title, StringComparison.Ordinal)))
         {
             throw new InvalidOperationException("“碎碎念”标题不能改名或修改层级。");
         }
@@ -288,7 +295,7 @@ public sealed partial class DiaryMarkdown
                 : NewLine;
             var inserted = separator + "## " + title + NewLine;
             var appendedContent = Content.Insert(appendAt, inserted);
-            var appendedDocument = Parse(appendedContent);
+            var appendedDocument = Parse(appendedContent, ModuleNames);
             var appendedSection = appendedDocument.Sections.Last(section =>
                 !section.IsPreamble
                 && section.Level == 2
@@ -315,7 +322,7 @@ public sealed partial class DiaryMarkdown
             : NewLine;
         var headingBlock = new string('#', level) + " " + title + NewLine;
         var insertedContent = Content.Insert(insertAt, prefix + headingBlock);
-        var insertedDocument = Parse(insertedContent);
+        var insertedDocument = Parse(insertedContent, ModuleNames);
         var insertedSection = insertedDocument.Sections
             .Where(section => !section.IsPreamble)
             .Where(section => section.Level == level)
@@ -338,7 +345,7 @@ public sealed partial class DiaryMarkdown
         return Content
                + separator
                + "## "
-               + AppSettings.QuickThoughtsHeading
+               + ModuleNames.QuickThoughts
                + NewLine;
     }
 
@@ -355,9 +362,15 @@ public sealed partial class DiaryMarkdown
 
         if (section is not null)
         {
-            return Parse(RemoveSection(section)).ReplaceTimeGrid(normalized);
+            return Parse(RemoveSection(section), ModuleNames)
+                .AppendTimeGrid(normalized, section.Title);
         }
 
+        return AppendTimeGrid(normalized, ModuleNames.TimeGrid);
+    }
+
+    private string AppendTimeGrid(string normalizedBody, string headingTitle)
+    {
         var trailingLineFeeds = 0;
         for (var index = Content.Length - 1;
              index >= 0 && Content[index] is '\r' or '\n';
@@ -375,14 +388,14 @@ public sealed partial class DiaryMarkdown
                 : NewLine + NewLine;
         return Content
                + separator
-               + "## " + AppSettings.TimeGridHeading + NewLine
+               + "## " + headingTitle + NewLine
                + NewLine
-               + normalized + NewLine;
+               + normalizedBody + NewLine;
     }
 
     public string AppendQuickThought(string content, TimeOnly time, string text)
     {
-        var document = Parse(content).EnsureQuickThoughtsDocument();
+        var document = Parse(content, ModuleNames).EnsureQuickThoughtsDocument();
         var section = document.Sections.First(section => section.IsQuickThoughts);
         var normalized = TextFileCodec
             .NormalizeLineEndings(text, document.NewLine)
@@ -421,7 +434,7 @@ public sealed partial class DiaryMarkdown
     public DiaryMarkdown EnsureQuickThoughtsDocument() =>
         _sections.Any(section => section.IsQuickThoughts)
             ? this
-            : Parse(EnsureQuickThoughts());
+            : Parse(EnsureQuickThoughts(), ModuleNames);
 
     private string RemoveSection(DiarySection section)
     {

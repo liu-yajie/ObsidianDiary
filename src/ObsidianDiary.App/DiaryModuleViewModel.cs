@@ -14,6 +14,7 @@ internal sealed class DiaryModuleViewModel : ObservableObject
     private int _level;
     private bool _loading;
     private bool _isEditingEmptyBody;
+    private bool _isDraftRecordingModule;
     private string _newQuickThought = string.Empty;
     private bool _isAddingQuickThought;
 
@@ -174,9 +175,20 @@ internal sealed class DiaryModuleViewModel : ObservableObject
         NotifyBodyLayout();
     }
 
+    public void BeginDraftEdit()
+    {
+        if (!ShowRegularBody)
+        {
+            return;
+        }
+        _isDraftRecordingModule = true;
+        _isEditingEmptyBody = true;
+        NotifyBodyLayout();
+    }
+
     public void EndBodyEditIfEmpty()
     {
-        if (HasBody)
+        if (HasBody || _isDraftRecordingModule)
         {
             return;
         }

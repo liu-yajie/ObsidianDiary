@@ -18,7 +18,6 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     private readonly Dictionary<DiaryModuleViewModel, DateOnly> _moduleDates = [];
     private readonly SemaphoreSlim _writeGate = new(1, 1);
     private DateOnly _selectedDate;
-    private bool _isEmptyNote;
     private string _errorMessage = string.Empty;
     private string _workingContent = string.Empty;
     private Func<Task<bool>>? _retryOperation;
@@ -35,9 +34,6 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         PreviousDayCommand = new AsyncRelayCommand(() => MoveDaysAsync(-1));
         NextDayCommand = new AsyncRelayCommand(() => MoveDaysAsync(1));
         TodayCommand = new AsyncRelayCommand(GoToTodayAsync);
-        CreateTodayCommand = new AsyncRelayCommand(() => LoadDateAsync(
-            SelectedDate,
-            createIfMissing: true));
         AddTopLevelHeadingCommand = new AsyncRelayCommand(AddTopLevelHeadingAsync);
         DismissErrorCommand = new RelayCommand(() => DismissError());
         RetryErrorCommand = new AsyncRelayCommand(
@@ -50,7 +46,6 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     public ICommand PreviousDayCommand { get; }
     public ICommand NextDayCommand { get; }
     public ICommand TodayCommand { get; }
-    public ICommand CreateTodayCommand { get; }
     public ICommand AddTopLevelHeadingCommand { get; }
     public ICommand DismissErrorCommand { get; }
     public ICommand RetryErrorCommand { get; }
@@ -61,9 +56,9 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     public bool ShowEditor => HasVault;
     public bool IsToday => SelectedDate == Today;
     public bool CanGoNext => SelectedDate < Today;
-    public bool ShowEmptyState => HasVault && _isEmptyNote && Modules.Count == 0;
-    public bool ShowTimeGrid => ShowEditor && !ShowEmptyState;
-    public string EmptyTitle => IsToday ? "今天还没有日记" : "这一天还没有日记";
+    public bool ShowTimeGrid => ShowEditor;
+
+    public event Action<DiaryModuleViewModel>? DraftEditorRequested;
 
     public DateOnly SelectedDate
     {
@@ -118,11 +113,9 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     }
 
     public async Task ReloadAsync() =>
-        await LoadDateAsync(SelectedDate, createIfMissing: false);
+        await LoadDateAsync(SelectedDate);
 
-    public async Task<bool> LoadDateAsync(
-        DateOnly date,
-        bool createIfMissing = false)
+    public async Task<bool> LoadDateAsync(DateOnly date)
     {
         if (date > Today)
         {
@@ -138,7 +131,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         if (!HasVault)
         {
             Modules.Clear();
-            TimeGrid.Load([]);
+            TimeGrid.Load([], _services.Settings.TimeGridHeading);
             NotifyShellProperties();
             return true;
         }
@@ -149,17 +142,10 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         {
             var snapshot = await _services.Diary.LoadAsync(
                 date,
-                createIfMissing);
+                createIfMissing: true);
             ClearModuleState();
             Modules.Clear();
             _workingContent = snapshot.Content;
-            _isEmptyNote = !snapshot.Existed;
-            if (!snapshot.Existed && snapshot.Content.Length == 0)
-            {
-                NotifyShellProperties();
-                return true;
-            }
-
             var document = snapshot.Document;
             foreach (var section in document.Sections)
             {
@@ -176,7 +162,18 @@ internal sealed partial class MainWindowViewModel : ObservableObject
                 section => section.IsTimeGrid);
             TimeGrid.Load(timeGridSection is null
                 ? []
-                : TimeGridMarkdown.Parse(document.EditorBody(timeGridSection)));
+                : TimeGridMarkdown.Parse(document.EditorBody(timeGridSection)),
+                timeGridSection?.Title ?? _services.Settings.TimeGridHeading);
+            if (!snapshot.Existed)
+            {
+                var firstEditor = Modules.FirstOrDefault(module =>
+                    module.ShowRegularBody && !module.IsPreamble);
+                if (firstEditor is not null)
+                {
+                    firstEditor.BeginDraftEdit();
+                    DraftEditorRequested?.Invoke(firstEditor);
+                }
+            }
             NotifyShellProperties();
             return true;
         }
@@ -185,12 +182,11 @@ internal sealed partial class MainWindowViewModel : ObservableObject
             AppLog.Write(exception, "Load diary failed");
             ShowError(
                 exception.Message,
-                () => LoadDateAsync(date, createIfMissing));
+                () => LoadDateAsync(date));
             ClearModuleState();
             Modules.Clear();
-            TimeGrid.Load([]);
+            TimeGrid.Load([], _services.Settings.TimeGridHeading);
             _workingContent = string.Empty;
-            _isEmptyNote = true;
             NotifyShellProperties();
             return false;
         }
@@ -528,8 +524,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         {
             return;
         }
-        if (Modules.Count == 0
-            && !await LoadDateAsync(SelectedDate, createIfMissing: true))
+        if (Modules.Count == 0 && !await LoadDateAsync(SelectedDate))
         {
             return;
         }
@@ -541,27 +536,24 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         ClearModuleState();
         Modules.Clear();
         _workingContent = snapshot.Content;
-        _isEmptyNote = !snapshot.Existed;
-        if (snapshot.Existed || snapshot.Content.Length > 0)
+        var document = snapshot.Document;
+        foreach (var section in document.Sections)
         {
-            var document = snapshot.Document;
-            foreach (var section in document.Sections)
+            if (section.IsTimeGrid)
             {
-                if (section.IsTimeGrid)
-                {
-                    continue;
-                }
-                Modules.Add(CreateModule(
-                    date,
-                    section,
-                    document.EditorBody(section)));
+                continue;
             }
-            var timeGridSection = document.Sections.FirstOrDefault(
-                section => section.IsTimeGrid);
-            TimeGrid.Load(timeGridSection is null
-                ? []
-                : TimeGridMarkdown.Parse(document.EditorBody(timeGridSection)));
+            Modules.Add(CreateModule(
+                date,
+                section,
+                document.EditorBody(section)));
         }
+        var timeGridSection = document.Sections.FirstOrDefault(
+            section => section.IsTimeGrid);
+        TimeGrid.Load(timeGridSection is null
+            ? []
+            : TimeGridMarkdown.Parse(document.EditorBody(timeGridSection)),
+            timeGridSection?.Title ?? _services.Settings.TimeGridHeading);
         NotifyShellProperties();
     }
 
@@ -578,7 +570,6 @@ internal sealed partial class MainWindowViewModel : ObservableObject
             if (date == SelectedDate)
             {
                 _workingContent = snapshot.Content;
-                _isEmptyNote = !snapshot.Existed;
                 NotifyShellProperties();
             }
             ClearErrorWhenAllModulesSaved();
@@ -683,9 +674,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
 
     private void NotifyShellProperties()
     {
-        OnPropertyChanged(nameof(ShowEmptyState));
         OnPropertyChanged(nameof(ShowTimeGrid));
-        OnPropertyChanged(nameof(EmptyTitle));
         OnPropertyChanged(nameof(IsToday));
         OnPropertyChanged(nameof(CanGoNext));
     }

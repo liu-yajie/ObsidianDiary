@@ -129,11 +129,15 @@ internal sealed partial class MainWindow
         else if (e.Key is Key.Enter or Key.Return)
         {
             e.Handled = true;
-            if (ReferenceEquals(_activeTimeGridRow, row))
+            _activeTimeGridRow = row;
+            if (await _viewModel.TimeGrid.CommitRowAsync(row))
             {
-                _activeTimeGridRow = null;
+                if (ReferenceEquals(_activeTimeGridRow, row))
+                {
+                    _activeTimeGridRow = null;
+                }
+                PageFocusSink.Focus();
             }
-            await _viewModel.TimeGrid.CommitRowAsync(row);
         }
     }
 

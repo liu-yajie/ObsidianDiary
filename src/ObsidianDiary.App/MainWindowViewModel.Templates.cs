@@ -91,7 +91,7 @@ internal sealed partial class MainWindowViewModel
                     item.Level == 2
                     && string.Equals(
                         item.Text,
-                        AppSettings.QuickThoughtsHeading,
+                        _services.Settings.QuickThoughtsHeading,
                         StringComparison.Ordinal));
             if (insertAt < 0)
             {

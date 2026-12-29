@@ -14,6 +14,7 @@ internal sealed class TimeGridViewModel : ObservableObject
     private readonly List<string> _preservedLines = [];
     private CancellationTokenSource? _autoSaveCancellation;
     private string _notice = string.Empty;
+    private string _heading = AppSettings.DefaultTimeGridHeading;
 
     public TimeGridViewModel(
         Func<DateOnly> getSelectedDate,
@@ -33,6 +34,12 @@ internal sealed class TimeGridViewModel : ObservableObject
     public ObservableCollection<TimeGridRowViewModel> Rows { get; }
     public ObservableCollection<TimeGridCategoryOptionViewModel> Categories { get; }
 
+    public string Heading
+    {
+        get => _heading;
+        private set => SetProperty(ref _heading, value);
+    }
+
     public string Notice
     {
         get => _notice;
@@ -47,8 +54,11 @@ internal sealed class TimeGridViewModel : ObservableObject
 
     public bool HasNotice => Notice.Length > 0;
 
-    public void Load(IEnumerable<TimeGridEntry> entries)
+    public void Load(IEnumerable<TimeGridEntry> entries, string heading)
     {
+        Heading = string.IsNullOrWhiteSpace(heading)
+            ? AppSettings.DefaultTimeGridHeading
+            : heading;
         _autoSaveCancellation?.Cancel();
         _autoSaveCancellation?.Dispose();
         _autoSaveCancellation = null;

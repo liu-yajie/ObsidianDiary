@@ -23,6 +23,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("外部打开文件时原位覆盖", TestInPlaceRewrite),
     ("设置规范化", TestSettings),
     ("时间格类别默认映射与规范化", TestTimeGridCategories),
+    ("固定模块名称可配置并兼容历史名称", TestConfigurableModuleHeadings),
     ("设置保存与损坏恢复", TestSettingsStore)
 };
 
@@ -718,6 +719,93 @@ static async Task TestTimeGridCategories()
         Equal(6, migrated.TimeGridCategories.Count);
         Equal("学习:🟨", migrated.TimeGridCategories[0].Name
             + ":" + migrated.TimeGridCategories[0].Marker);
+    }
+    finally
+    {
+        if (Directory.Exists(root))
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+}
+
+static async Task TestConfigurableModuleHeadings()
+{
+    var settings = AppSettings.CreateDefault();
+    settings.RenameQuickThoughtsHeading("随手记");
+    settings.RenameTimeGridHeading("时间账本");
+    settings.Normalize();
+    Equal("随手记", settings.QuickThoughtsHeading);
+    Equal("时间账本", settings.TimeGridHeading);
+    True(settings.QuickThoughtsHeadingAliases.Contains("碎碎念"));
+    True(settings.QuickThoughtsHeadingAliases.Contains("随手记"));
+    True(settings.TimeGridHeadingAliases.Contains("时间格"));
+    True(settings.TimeGridHeadingAliases.Contains("时间账本"));
+    Equal(1, settings.Template.Count(item => item.Text == "随手记"));
+    True(!settings.Template.Any(item => item.Text == "碎碎念"));
+
+    settings.RenameQuickThoughtsHeading("日志");
+    settings.Normalize();
+    True(settings.QuickThoughtsHeadingAliases.Contains("随手记"));
+    var configured = DiaryMarkdown.Parse(
+        "## 日志\n\n- 08:00 新内容\n\n## 时间账本\n\n- 🟨 08:00–08:30　学习",
+        settings.ModuleNames);
+    True(configured.Sections[0].IsQuickThoughts);
+    True(configured.Sections[1].IsTimeGrid);
+
+    var historical = DiaryMarkdown.Parse(
+        "## 碎碎念\n\n- 07:00 旧内容\n\n## 随手记\n\n- 08:00 二次改名后的历史内容\n\n## 时间格\n",
+        settings.ModuleNames);
+    Equal(2, historical.Sections.Count(section => section.IsQuickThoughts));
+    True(historical.Sections.Last().IsTimeGrid);
+
+    var root = Path.Combine(
+        Path.GetTempPath(),
+        "ObsidianDiaryTests",
+        Guid.NewGuid().ToString("N"));
+    try
+    {
+        Directory.CreateDirectory(root);
+        settings.VaultPath = root;
+        var service = new DiaryFileService(() => settings);
+        var date = new DateOnly(2026, 12, 29);
+        var draft = await service.LoadAsync(date, createIfMissing: true);
+        True(draft.Content.Contains("## 日志", StringComparison.Ordinal));
+        True(!draft.Content.Contains("## 碎碎念", StringComparison.Ordinal));
+        var withThought = await service.AppendQuickThoughtAsync(
+            date,
+            new TimeOnly(9, 0),
+            "新名称记录");
+        True(withThought.Content.Contains("## 日志", StringComparison.Ordinal));
+        var withGrid = await service.ReplaceTimeGridAsync(
+            date,
+            "- 🟦 09:00–09:30　生活",
+            withThought.Content);
+        True(withGrid.Content.Contains("## 时间账本", StringComparison.Ordinal));
+        True(withGrid.Document.Sections.Any(section => section.IsQuickThoughts));
+        True(withGrid.Document.Sections.Any(section => section.IsTimeGrid));
+
+        var legacyDate = date.AddDays(-1);
+        var legacyPath = new DiaryPathResolver().Resolve(settings, legacyDate);
+        Directory.CreateDirectory(Path.GetDirectoryName(legacyPath)!);
+        await File.WriteAllTextAsync(
+            legacyPath,
+            "## 碎碎念\n\n- 07:00 旧名称\n\n## 时间格\n\n- 🟨 07:00–07:30　学习");
+        var legacy = await service.LoadAsync(legacyDate, createIfMissing: false);
+        True(legacy.Document.Sections.Any(section => section.IsQuickThoughts));
+        True(legacy.Document.Sections.Any(section => section.IsTimeGrid));
+        var legacyUpdated = await service.AppendQuickThoughtAsync(
+            legacyDate,
+            new TimeOnly(8, 0),
+            "继续使用旧标题");
+        True(legacyUpdated.Content.Contains("## 碎碎念", StringComparison.Ordinal));
+        True(!legacyUpdated.Content.Contains("## 日志", StringComparison.Ordinal));
+        var legacyGrid = await service.ReplaceTimeGridAsync(
+            legacyDate,
+            "- 🟦 08:00–08:30　生活",
+            legacyUpdated.Content);
+        True(legacyGrid.Content.Contains("## 时间格", StringComparison.Ordinal));
+        True(!legacyGrid.Content.Contains("## 时间账本", StringComparison.Ordinal));
     }
     finally
     {

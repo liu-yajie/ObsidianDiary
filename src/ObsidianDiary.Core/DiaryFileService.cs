@@ -10,7 +10,8 @@ public sealed record DiarySnapshot(
     bool HasUtf8Bom,
     string NewLine)
 {
-    public DiaryMarkdown Document => DiaryMarkdown.Parse(Content);
+    public DiaryModuleNames ModuleNames { get; init; } = DiaryModuleNames.Default;
+    public DiaryMarkdown Document => DiaryMarkdown.Parse(Content, ModuleNames);
 }
 
 public sealed class DiaryFileService
@@ -34,9 +35,15 @@ public sealed class DiaryFileService
         {
             EnsureVaultAvailable();
             var content = createIfMissing
-                ? BuildNewDiary(_settings().Template)
+                ? BuildNewDiary(
+                    _settings().Template,
+                    _settings().ModuleNames.QuickThoughts)
                 : string.Empty;
-            return CreateVirtualSnapshot(date, path, content);
+            return CreateVirtualSnapshot(
+                date,
+                path,
+                content,
+                _settings().ModuleNames);
         }
 
         var data = await TextFileCodec.ReadAsync(path, cancellationToken);
@@ -46,7 +53,10 @@ public sealed class DiaryFileService
             true,
             data.Content,
             data.HasUtf8Bom,
-            data.NewLine);
+            data.NewLine)
+        {
+            ModuleNames = _settings().ModuleNames
+        };
         if (snapshot.Document.HasContent)
         {
             return snapshot;
@@ -54,7 +64,9 @@ public sealed class DiaryFileService
 
         File.Delete(path);
         var emptyContent = createIfMissing
-            ? BuildNewDiary(_settings().Template)
+            ? BuildNewDiary(
+                _settings().Template,
+                _settings().ModuleNames.QuickThoughts)
             : string.Empty;
         return new DiarySnapshot(
             date,
@@ -62,7 +74,10 @@ public sealed class DiaryFileService
             false,
             emptyContent,
             false,
-            createIfMissing ? "\n" : data.NewLine);
+            createIfMissing ? "\n" : data.NewLine)
+        {
+            ModuleNames = _settings().ModuleNames
+        };
     }
 
     public Task<DiarySnapshot> CreateAsync(
@@ -179,7 +194,7 @@ public sealed class DiaryFileService
             draftContent: null,
             createIfMissing: true,
             cancellationToken);
-        var updated = DiaryMarkdown.Parse(snapshot.Content)
+        var updated = snapshot.Document
             .AppendQuickThought(snapshot.Content, time, text);
         return await PersistIfHasContentAsync(snapshot, updated, cancellationToken);
     }
@@ -258,7 +273,9 @@ public sealed class DiaryFileService
                 }
 
                 var data = await TextFileCodec.ReadAsync(path, cancellationToken);
-                if (DiaryMarkdown.Parse(data.Content).HasContent)
+                if (DiaryMarkdown.Parse(
+                        data.Content,
+                        settings.ModuleNames).HasContent)
                 {
                     continue;
                 }
@@ -271,8 +288,13 @@ public sealed class DiaryFileService
         return deleted;
     }
 
-    public string BuildNewDiary(IReadOnlyList<TemplateHeading> template)
+    public string BuildNewDiary(
+        IReadOnlyList<TemplateHeading> template,
+        string? quickThoughtsHeading = null)
     {
+        quickThoughtsHeading = string.IsNullOrWhiteSpace(quickThoughtsHeading)
+            ? AppSettings.DefaultQuickThoughtsHeading
+            : quickThoughtsHeading.Trim();
         var headings = (template ?? [])
             .Where(item => item.Level is >= 2 and <= 6)
             .Where(item => !string.IsNullOrWhiteSpace(item.Text))
@@ -281,10 +303,10 @@ public sealed class DiaryFileService
                 item.Level == 2
                 && string.Equals(
                     item.Text,
-                    AppSettings.QuickThoughtsHeading,
+                    quickThoughtsHeading,
                     StringComparison.Ordinal)))
         {
-            headings.Add(new TemplateHeading(2, AppSettings.QuickThoughtsHeading));
+            headings.Add(new TemplateHeading(2, quickThoughtsHeading));
         }
 
         return string.Join(
@@ -309,7 +331,10 @@ public sealed class DiaryFileService
                 true,
                 data.Content,
                 data.HasUtf8Bom,
-                data.NewLine);
+                data.NewLine)
+            {
+                ModuleNames = _settings().ModuleNames
+            };
             if (snapshot.Document.HasContent)
             {
                 return snapshot;
@@ -318,30 +343,46 @@ public sealed class DiaryFileService
             File.Delete(path);
             var replacement = draftContent
                 ?? (createIfMissing
-                    ? BuildNewDiary(_settings().Template)
+                    ? BuildNewDiary(
+                        _settings().Template,
+                        _settings().ModuleNames.QuickThoughts)
                     : string.Empty);
-            return CreateVirtualSnapshot(date, path, replacement);
+            return CreateVirtualSnapshot(
+                date,
+                path,
+                replacement,
+                _settings().ModuleNames);
         }
 
         EnsureVaultAvailable();
         var content = draftContent
             ?? (createIfMissing
-                ? BuildNewDiary(_settings().Template)
+                ? BuildNewDiary(
+                    _settings().Template,
+                    _settings().ModuleNames.QuickThoughts)
                 : string.Empty);
-        return CreateVirtualSnapshot(date, path, content);
+        return CreateVirtualSnapshot(
+            date,
+            path,
+            content,
+            _settings().ModuleNames);
     }
 
     private static DiarySnapshot CreateVirtualSnapshot(
         DateOnly date,
         string path,
-        string content) =>
+        string content,
+        DiaryModuleNames? moduleNames = null) =>
         new(
             date,
             path,
             false,
             content,
             false,
-            TextFileCodec.DetectNewLine(content));
+            TextFileCodec.DetectNewLine(content))
+        {
+            ModuleNames = moduleNames ?? DiaryModuleNames.Default
+        };
 
     private static void EnsureEditable(
         DiarySnapshot snapshot,

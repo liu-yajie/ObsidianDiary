@@ -6,6 +6,29 @@ public sealed record TimeGridCategory(string Name, string Marker);
 
 public sealed record TimeGridColor(string Marker, string Name);
 
+public sealed record DiaryModuleNames(
+    string QuickThoughts,
+    string TimeGrid,
+    IReadOnlyList<string> QuickThoughtsAliases,
+    IReadOnlyList<string> TimeGridAliases)
+{
+    public static DiaryModuleNames Default { get; } = new(
+        AppSettings.DefaultQuickThoughtsHeading,
+        AppSettings.DefaultTimeGridHeading,
+        [AppSettings.DefaultQuickThoughtsHeading],
+        [AppSettings.DefaultTimeGridHeading]);
+
+    public bool MatchesQuickThoughts(int level, string title) =>
+        level == 2
+        && QuickThoughtsAliases.Any(alias =>
+            string.Equals(title, alias, StringComparison.Ordinal));
+
+    public bool MatchesTimeGrid(int level, string title) =>
+        level == 2
+        && TimeGridAliases.Any(alias =>
+            string.Equals(title, alias, StringComparison.Ordinal));
+}
+
 public static class TimeGridPalette
 {
     public static IReadOnlyList<TimeGridColor> Colors { get; } =
@@ -31,8 +54,8 @@ public sealed class AppSettings
     public const string DefaultHotkey = "Ctrl+Shift+D";
     public const string DefaultMainWindowHotkey = "Ctrl+Shift+Space";
     public const string LegacyDefaultHotkey = "Ctrl+Alt+J";
-    public const string QuickThoughtsHeading = "碎碎念";
-    public const string TimeGridHeading = "时间格";
+    public const string DefaultQuickThoughtsHeading = "碎碎念";
+    public const string DefaultTimeGridHeading = "时间格";
 
     public int Version { get; set; } = 1;
     public string VaultPath { get; set; } = string.Empty;
@@ -41,6 +64,12 @@ public sealed class AppSettings
     public string MainWindowHotkey { get; set; } = DefaultMainWindowHotkey;
     public bool StartWithWindows { get; set; }
     public bool PinWindowOnTop { get; set; }
+    public string QuickThoughtsHeading { get; set; } = DefaultQuickThoughtsHeading;
+    public string TimeGridHeading { get; set; } = DefaultTimeGridHeading;
+    public List<string> QuickThoughtsHeadingAliases { get; set; } =
+        [DefaultQuickThoughtsHeading];
+    public List<string> TimeGridHeadingAliases { get; set; } =
+        [DefaultTimeGridHeading];
     public List<TemplateHeading> Template { get; set; } = CreateDefaultTemplate();
     public List<TimeGridCategory> TimeGridCategories { get; set; } =
         CreateDefaultTimeGridCategories();
@@ -51,8 +80,14 @@ public sealed class AppSettings
     [
         new(2, "今日完成"),
         new(2, "想法"),
-        new(2, QuickThoughtsHeading)
+        new(2, DefaultQuickThoughtsHeading)
     ];
+
+    public DiaryModuleNames ModuleNames => new(
+        QuickThoughtsHeading,
+        TimeGridHeading,
+        QuickThoughtsHeadingAliases,
+        TimeGridHeadingAliases);
 
     public static List<TimeGridCategory> CreateDefaultTimeGridCategories() =>
     [
@@ -79,6 +114,36 @@ public sealed class AppSettings
         MainWindowHotkey = string.IsNullOrWhiteSpace(MainWindowHotkey)
             ? DefaultMainWindowHotkey
             : MainWindowHotkey.Trim();
+        QuickThoughtsHeading = string.IsNullOrWhiteSpace(QuickThoughtsHeading)
+            ? DefaultQuickThoughtsHeading
+            : QuickThoughtsHeading.Trim();
+        TimeGridHeading = string.IsNullOrWhiteSpace(TimeGridHeading)
+            ? DefaultTimeGridHeading
+            : TimeGridHeading.Trim();
+        if (string.Equals(
+                QuickThoughtsHeading,
+                TimeGridHeading,
+                StringComparison.Ordinal)
+            || string.Equals(
+                QuickThoughtsHeading,
+                DefaultTimeGridHeading,
+                StringComparison.Ordinal)
+            || string.Equals(
+                TimeGridHeading,
+                DefaultQuickThoughtsHeading,
+                StringComparison.Ordinal))
+        {
+            QuickThoughtsHeading = DefaultQuickThoughtsHeading;
+            TimeGridHeading = DefaultTimeGridHeading;
+        }
+        QuickThoughtsHeadingAliases = NormalizeHeadingAliases(
+            QuickThoughtsHeadingAliases,
+            QuickThoughtsHeading,
+            DefaultQuickThoughtsHeading);
+        TimeGridHeadingAliases = NormalizeHeadingAliases(
+            TimeGridHeadingAliases,
+            TimeGridHeading,
+            DefaultTimeGridHeading);
 
         Template ??= [];
         Template = Template
@@ -87,6 +152,23 @@ public sealed class AppSettings
             .Select(item => item with { Text = item.Text.Trim() })
             .ToList();
 
+        if (!string.Equals(
+                QuickThoughtsHeading,
+                DefaultQuickThoughtsHeading,
+                StringComparison.Ordinal))
+        {
+            for (var index = 0; index < Template.Count; index++)
+            {
+                if (Template[index].Level == 2
+                    && string.Equals(
+                        Template[index].Text,
+                        DefaultQuickThoughtsHeading,
+                        StringComparison.Ordinal))
+                {
+                    Template[index] = Template[index] with { Text = QuickThoughtsHeading };
+                }
+            }
+        }
         if (!Template.Any(item =>
                 item.Level == 2
                 && string.Equals(
@@ -125,6 +207,37 @@ public sealed class AppSettings
         return this;
     }
 
+    public void RenameQuickThoughtsHeading(string nextHeading)
+    {
+        nextHeading = nextHeading.Trim();
+        var previousHeading = QuickThoughtsHeading;
+        for (var index = 0; index < Template.Count; index++)
+        {
+            if (Template[index].Level == 2
+                && (string.Equals(
+                        Template[index].Text,
+                        previousHeading,
+                        StringComparison.Ordinal)
+                    || string.Equals(
+                        Template[index].Text,
+                        DefaultQuickThoughtsHeading,
+                        StringComparison.Ordinal)))
+            {
+                Template[index] = Template[index] with { Text = nextHeading };
+            }
+        }
+        QuickThoughtsHeading = nextHeading;
+        AddHeadingAlias(QuickThoughtsHeadingAliases, previousHeading, nextHeading);
+    }
+
+    public void RenameTimeGridHeading(string nextHeading)
+    {
+        nextHeading = nextHeading.Trim();
+        var previousHeading = TimeGridHeading;
+        TimeGridHeading = nextHeading;
+        AddHeadingAlias(TimeGridHeadingAliases, previousHeading, nextHeading);
+    }
+
     public AppSettings Clone() => new()
     {
         Version = Version,
@@ -134,6 +247,10 @@ public sealed class AppSettings
         MainWindowHotkey = MainWindowHotkey,
         StartWithWindows = StartWithWindows,
         PinWindowOnTop = PinWindowOnTop,
+        QuickThoughtsHeading = QuickThoughtsHeading,
+        TimeGridHeading = TimeGridHeading,
+        QuickThoughtsHeadingAliases = QuickThoughtsHeadingAliases.ToList(),
+        TimeGridHeadingAliases = TimeGridHeadingAliases.ToList(),
         Template = Template
             .Select(item => new TemplateHeading(item.Level, item.Text))
             .ToList(),
@@ -141,4 +258,40 @@ public sealed class AppSettings
             .Select(item => new TimeGridCategory(item.Name, item.Marker))
             .ToList()
     };
+
+    private static List<string> NormalizeHeadingAliases(
+        IEnumerable<string>? aliases,
+        string currentHeading,
+        string defaultHeading)
+    {
+        var result = new List<string>();
+        foreach (var heading in (aliases ?? [])
+                     .Append(defaultHeading)
+                     .Append(currentHeading))
+        {
+            if (string.IsNullOrWhiteSpace(heading))
+            {
+                continue;
+            }
+            var trimmed = heading.Trim();
+            if (!result.Contains(trimmed, StringComparer.Ordinal))
+            {
+                result.Add(trimmed);
+            }
+        }
+        return result;
+    }
+
+    private static void AddHeadingAlias(
+        ICollection<string> aliases,
+        params string[] headings)
+    {
+        foreach (var heading in headings)
+        {
+            if (!aliases.Contains(heading, StringComparer.Ordinal))
+            {
+                aliases.Add(heading);
+            }
+        }
+    }
 }

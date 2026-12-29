@@ -31,6 +31,8 @@ internal sealed partial class SettingsWindow : Window
             .ToList();
         VaultPathBox.Text = settings.VaultPath;
         DailyFolderBox.Text = settings.DailyFolder;
+        QuickThoughtsHeadingBox.Text = settings.QuickThoughtsHeading;
+        TimeGridHeadingBox.Text = settings.TimeGridHeading;
         MainWindowHotkeyBox.Text = settings.MainWindowHotkey;
         HotkeyBox.Text = settings.QuickCaptureHotkey;
         StartWithWindowsBox.IsChecked = settings.StartWithWindows;
@@ -68,6 +70,11 @@ internal sealed partial class SettingsWindow : Window
         try
         {
             var settings = _services.Settings.Clone();
+            var quickThoughtsHeading = (QuickThoughtsHeadingBox.Text ?? string.Empty).Trim();
+            var timeGridHeading = (TimeGridHeadingBox.Text ?? string.Empty).Trim();
+            ValidateModuleHeadings(
+                quickThoughtsHeading,
+                timeGridHeading);
             settings.VaultPath = (VaultPathBox.Text ?? string.Empty).Trim();
             settings.DailyFolder = (DailyFolderBox.Text ?? string.Empty).Trim();
             settings.MainWindowHotkey = (MainWindowHotkeyBox.Text ?? string.Empty).Trim();
@@ -76,6 +83,12 @@ internal sealed partial class SettingsWindow : Window
             settings.Template = _template
                 .Select(item => new TemplateHeading(item.Level, item.Text))
                 .ToList();
+            settings.RenameQuickThoughtsHeading(quickThoughtsHeading);
+            settings.RenameTimeGridHeading(timeGridHeading);
+            ValidateModuleHeadingsAgainstTemplate(
+                quickThoughtsHeading,
+                timeGridHeading,
+                settings.Template);
             var timeGridCategories = _timeGridCategoryRows
                 .Select(row => new TimeGridCategory(
                     (row.NameBox.Text ?? string.Empty).Trim(),
@@ -125,6 +138,72 @@ internal sealed partial class SettingsWindow : Window
     }
 
     private void OnCancelClick(object? sender, RoutedEventArgs e) => Close();
+
+    private void OnTitleBarPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            BeginMoveDrag(e);
+        }
+    }
+
+    private void OnTitleBarCloseClick(object? sender, RoutedEventArgs e) => Close();
+
+    private static void ValidateModuleHeadings(
+        string quickThoughtsHeading,
+        string timeGridHeading)
+    {
+        if (quickThoughtsHeading.Length == 0 || timeGridHeading.Length == 0)
+        {
+            throw new InvalidOperationException("固定模块名称不能为空。");
+        }
+        if (quickThoughtsHeading.Length > 30 || timeGridHeading.Length > 30)
+        {
+            throw new InvalidOperationException("固定模块名称不能超过 30 个字符。");
+        }
+        if (quickThoughtsHeading.IndexOfAny(['#', '\r', '\n']) >= 0
+            || timeGridHeading.IndexOfAny(['#', '\r', '\n']) >= 0)
+        {
+            throw new InvalidOperationException("固定模块名称不能包含 # 或换行。");
+        }
+        if (string.Equals(
+                quickThoughtsHeading,
+                timeGridHeading,
+                StringComparison.Ordinal)
+            || string.Equals(
+                quickThoughtsHeading,
+                AppSettings.DefaultTimeGridHeading,
+                StringComparison.Ordinal)
+            || string.Equals(
+                timeGridHeading,
+                AppSettings.DefaultQuickThoughtsHeading,
+                StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("碎碎念和时间格必须使用不同且不冲突的名称。");
+        }
+    }
+
+    private static void ValidateModuleHeadingsAgainstTemplate(
+        string quickThoughtsHeading,
+        string timeGridHeading,
+        IReadOnlyList<TemplateHeading> template)
+    {
+        var levelTwoHeadings = template
+            .Where(item => item.Level == 2)
+            .Select(item => item.Text)
+            .ToList();
+        if (levelTwoHeadings.Count(title => string.Equals(
+                title,
+                quickThoughtsHeading,
+                StringComparison.Ordinal)) != 1)
+        {
+            throw new InvalidOperationException("碎碎念名称与模板中的其他标题冲突。");
+        }
+        if (levelTwoHeadings.Contains(timeGridHeading, StringComparer.Ordinal))
+        {
+            throw new InvalidOperationException("时间格名称与模板中的其他标题冲突。");
+        }
+    }
 
     private void OnHotkeyBoxGotFocus(object? sender, RoutedEventArgs e)
     {

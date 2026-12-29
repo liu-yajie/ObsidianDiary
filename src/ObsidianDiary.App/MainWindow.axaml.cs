@@ -57,6 +57,7 @@ internal sealed partial class MainWindow : Window
             Height = Math.Max(MinHeight, testHeight);
         }
         _viewModel = new MainWindowViewModel(services);
+        _viewModel.DraftEditorRequested += OnDraftEditorRequested;
         DataContext = _viewModel;
         Icon = ApplicationIconFactory.Create();
         ApplyPinState();
@@ -92,6 +93,25 @@ internal sealed partial class MainWindow : Window
 
     public Task<bool> RefreshTodayFromQuickCaptureAsync() =>
         _viewModel.LoadDateAsync(MainWindowViewModel.Today);
+
+    private void OnDraftEditorRequested(DiaryModuleViewModel module)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            var editor = this.GetVisualDescendants()
+                .OfType<TextBox>()
+                .FirstOrDefault(box =>
+                    ReferenceEquals(box.DataContext, module)
+                    && Equals(box.Tag, "regular-body")
+                    && box.IsEffectivelyVisible);
+            if (editor is null)
+            {
+                return;
+            }
+            editor.Focus();
+            editor.CaretIndex = 0;
+        }, DispatcherPriority.ContextIdle);
+    }
 
     private void OnTitleBarPointerPressed(object? sender, PointerPressedEventArgs e)
     {
