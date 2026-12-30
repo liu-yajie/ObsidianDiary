@@ -335,7 +335,6 @@ internal sealed partial class SettingsWindow
                 return;
             }
             drag.IsDragging = true;
-            drag.Row.Root.Opacity = 0.45;
         }
         e.Handled = true;
         UpdateTemplateDropIndicator(drag.Row, e.GetPosition(TemplateDragOverlay).Y);
@@ -456,7 +455,6 @@ internal sealed partial class SettingsWindow
     {
         if (_templateDrag is not null)
         {
-            _templateDrag.Row.Root.Opacity = 1;
             _templateDrag.Pointer.Capture(null);
             _templateDrag = null;
         }

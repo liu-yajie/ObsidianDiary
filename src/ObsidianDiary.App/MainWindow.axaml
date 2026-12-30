@@ -186,14 +186,13 @@
                             PointerPressed="OnHeadingDragPointerPressed"
                             PointerMoved="OnHeadingDragPointerMoved"
                             PointerReleased="OnHeadingDragPointerReleased"
-                            PointerCaptureLost="OnHeadingDragPointerCaptureLost"
-                            ToolTip.Tip="按住拖动排序">
+                            PointerCaptureLost="OnHeadingDragPointerCaptureLost">
                       <TextBlock Text="{Binding LevelLabel}"
                                  Classes="muted"
                                  FontFamily="Cascadia Mono, Consolas"
                                  FontSize="12"
                                  HorizontalAlignment="Stretch"
-                                 TextAlignment="Center"
+                                 TextAlignment="Left"
                                  VerticalAlignment="Center" />
                     </Border>
                     <TextBox Grid.Column="1"
@@ -295,7 +294,7 @@
                          FontFamily="Cascadia Mono, Consolas"
                          FontSize="12"
                          HorizontalAlignment="Stretch"
-                         TextAlignment="Center"
+                         TextAlignment="Left"
                          VerticalAlignment="Center" />
               <TextBox Grid.Column="1"
                        Classes="heading"
