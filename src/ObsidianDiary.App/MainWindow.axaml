@@ -238,7 +238,7 @@
                       <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="local:QuickThoughtRowViewModel">
                           <Border Classes="record-row quick-thought-row">
-                            <Grid ColumnDefinitions="54,*,20"
+                            <Grid ColumnDefinitions="Auto,*,20"
                                   ColumnSpacing="4">
                             <TextBox Classes="record-inline-text"
                                      Text="{Binding Time, Mode=TwoWay}"
