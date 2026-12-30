@@ -15,6 +15,8 @@ var tests = new (string Name, Func<Task> Run)[]
     ("碎碎念保留其他内容", TestQuickThoughts),
     ("时间格解析、可选内容与自动排序", TestTimeGridMarkdown),
     ("时间格写入碎碎念后并保持稀疏", TestTimeGridFileService),
+    ("正文待办显示与快捷编辑", TestChecklistEditing),
+    ("未完成待办跨天进入同名标题", TestTaskRollover),
     ("只有标题和 Frontmatter 不算正文", TestContentDetection),
     ("空标题日记不落盘且首次正文才创建", TestOutlineOnlyLifecycle),
     ("加载与启动清理历史空标题日记", TestDeleteExistingOutlineOnly),
@@ -328,6 +330,120 @@ static Task TestTimeGridMarkdown()
     True(added.Content.IndexOf("## 新标题", StringComparison.Ordinal)
         < added.Content.IndexOf("## 时间格", StringComparison.Ordinal));
     return Task.CompletedTask;
+}
+
+static Task TestChecklistEditing()
+{
+    const string markdown = "- [ ] 买菜\n- [x] 整理需求\n普通文字";
+    var editor = ChecklistMarkdown.ToEditorText(markdown);
+    Equal("☐ 买菜\n☑ 整理需求\n普通文字", editor);
+    Equal(markdown, ChecklistMarkdown.ToMarkdownText(editor));
+
+    var created = ChecklistMarkdown.ToggleTaskAtCaret("写周报", 2);
+    True(created.Handled);
+    Equal("☐ 写周报", created.Text);
+    Equal(4, created.CaretIndex);
+
+    var completed = ChecklistMarkdown.ToggleTaskAtCaret(created.Text, created.CaretIndex);
+    Equal("☑ 写周报", completed.Text);
+
+    var next = ChecklistMarkdown.ContinueWithEnter("☐ 买菜", 4);
+    True(next.Handled);
+    Equal("☐ 买菜\n☐ ", next.Text);
+    Equal(7, next.CaretIndex);
+
+    var exited = ChecklistMarkdown.ContinueWithEnter("☐ ", 2);
+    True(exited.Handled);
+    Equal(string.Empty, exited.Text);
+    Equal(0, exited.CaretIndex);
+
+    var plain = ChecklistMarkdown.RemovePrefixFromBackspace("☐ 买菜", 2);
+    True(plain.Handled);
+    Equal("买菜", plain.Text);
+    Equal(0, plain.CaretIndex);
+
+    var expanded = ChecklistMarkdown.TryExpandShorthand("[]", 2, " ");
+    True(expanded.Handled);
+    Equal("☐ ", expanded.Text);
+    Equal(2, expanded.CaretIndex);
+
+    const string fenced = "```\n- [ ] 示例\n```";
+    Equal(fenced, ChecklistMarkdown.ToEditorText(fenced));
+    Equal(fenced, ChecklistMarkdown.ToMarkdownText(fenced));
+    return Task.CompletedTask;
+}
+
+static async Task TestTaskRollover()
+{
+    var root = Path.Combine(
+        Path.GetTempPath(),
+        "ObsidianDiaryTests",
+        Guid.NewGuid().ToString("N"));
+    try
+    {
+        var settings = AppSettings.CreateDefault();
+        settings.VaultPath = Path.Combine(root, "vault");
+        var resolver = new DiaryPathResolver();
+        var diary = new DiaryFileService(() => settings, resolver);
+        var rollover = new DiaryTaskRolloverService(() => settings, diary, resolver);
+
+        var day29 = new DateOnly(2026, 12, 29);
+        var day30 = new DateOnly(2026, 12, 30);
+        var day31 = new DateOnly(2026, 12, 31);
+        var path29 = resolver.Resolve(settings, day29);
+        var path30 = resolver.Resolve(settings, day30);
+        var path31 = resolver.Resolve(settings, day31);
+        Directory.CreateDirectory(Path.GetDirectoryName(path29)!);
+
+        await File.WriteAllTextAsync(
+            path29,
+            "## 工作\n\n- [ ] 旧事项\n");
+        var source30 =
+            "## 工作\r\n\r\n今天重点\r\n- [ ] 整理需求\r\n- [x] 已发邮件\r\n\r\n"
+            + "```text\r\n- [ ] 代码示例\r\n```\r\n\r\n"
+            + "## 生活\r\n\r\n- [ ] 买牛奶\r\n";
+        await File.WriteAllBytesAsync(
+            path30,
+            new UTF8Encoding(true).GetPreamble()
+            .Concat(new UTF8Encoding(true).GetBytes(source30))
+            .ToArray());
+        await File.WriteAllTextAsync(
+            path31,
+            "## 工作\n\n- [ ] 今日原有\n\n## 学习\n\n## 碎碎念\n");
+
+        var result = await rollover.RolloverAsync(day31);
+        Equal(3, result.MovedTaskCount);
+        Equal(2, result.ChangedSourceFileCount);
+        True(!File.Exists(path29));
+
+        var sourceAfter = TextFileCodec.Decode(await File.ReadAllBytesAsync(path30));
+        True(sourceAfter.HasUtf8Bom);
+        True(sourceAfter.Content.Contains("\r\n", StringComparison.Ordinal));
+        True(sourceAfter.Content.Contains("- [x] 已发邮件", StringComparison.Ordinal));
+        True(sourceAfter.Content.Contains("今天重点", StringComparison.Ordinal));
+        True(!sourceAfter.Content.Contains("- [ ] 整理需求", StringComparison.Ordinal));
+        True(sourceAfter.Content.Contains("- [ ] 代码示例", StringComparison.Ordinal));
+
+        var target = await diary.LoadAsync(day31, createIfMissing: true);
+        var work = target.Document.Sections.Single(section => section.Title == "工作");
+        Equal(
+            "- [ ] 今日原有\n- [ ] 旧事项\n- [ ] 整理需求",
+            target.Document.EditorBody(work));
+        var life = target.Document.Sections.Single(section => section.Title == "生活");
+        Equal("- [ ] 买牛奶", target.Document.EditorBody(life));
+        True(!target.Content.Contains("已发邮件", StringComparison.Ordinal));
+        True(!target.Content.Contains("昨天", StringComparison.Ordinal));
+        True(
+            life.HeadingStart
+            < target.Document.Sections.First(section => section.IsQuickThoughts).HeadingStart);
+    }
+    finally
+    {
+        if (Directory.Exists(root))
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
 }
 
 static async Task TestTimeGridFileService()

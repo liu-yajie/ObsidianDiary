@@ -21,6 +21,8 @@ internal sealed partial class MainWindowViewModel : ObservableObject
     private string _errorMessage = string.Empty;
     private string _workingContent = string.Empty;
     private Func<Task<bool>>? _retryOperation;
+    private DateOnly _calendarDate;
+    private DateOnly? _failedRolloverDate;
 
     public MainWindowViewModel(AppServices services)
     {
@@ -97,6 +99,10 @@ internal sealed partial class MainWindowViewModel : ObservableObject
 
     public async Task InitializeAsync()
     {
+        var today = Today;
+        _calendarDate = today;
+        _failedRolloverDate = null;
+        string? rolloverError = null;
         if (HasVault)
         {
             try
@@ -107,13 +113,77 @@ internal sealed partial class MainWindowViewModel : ObservableObject
             {
                 AppLog.Write(exception, "Delete empty diaries failed");
             }
+            try
+            {
+                await _services.TaskRollover.RolloverAsync(today);
+            }
+            catch (Exception exception)
+            {
+                AppLog.Write(exception, "Move unfinished tasks on startup failed");
+                _failedRolloverDate = today;
+                _calendarDate = today.AddDays(-1);
+                rolloverError = exception.Message;
+            }
         }
 
-        await LoadDateAsync(Today);
+        if (await LoadDateAsync(today) && rolloverError is not null)
+        {
+            ShowError(
+                rolloverError,
+                () => RetryTaskRolloverAsync(today));
+        }
     }
 
     public async Task ReloadAsync() =>
         await LoadDateAsync(SelectedDate);
+
+    public async Task OnActivatedAsync()
+    {
+        var today = Today;
+        if (today > _calendarDate)
+        {
+            await CheckCalendarDayAsync();
+            return;
+        }
+        await ReloadAsync();
+    }
+
+    public async Task CheckCalendarDayAsync()
+    {
+        var today = Today;
+        if (today <= _calendarDate
+            || !HasVault
+            || _failedRolloverDate == today)
+        {
+            return;
+        }
+        if (!await FlushPendingSavesAsync())
+        {
+            return;
+        }
+
+        var previousCalendarDate = _calendarDate;
+        try
+        {
+            await _services.TaskRollover.RolloverAsync(today);
+        }
+        catch (Exception exception)
+        {
+            AppLog.Write(exception, "Move unfinished tasks at midnight failed");
+            _failedRolloverDate = today;
+            ShowError(
+                exception.Message,
+                () => RetryTaskRolloverAsync(today));
+            return;
+        }
+
+        _calendarDate = today;
+        _failedRolloverDate = null;
+        var nextDate = SelectedDate == previousCalendarDate
+            ? today
+            : SelectedDate;
+        await LoadDateAsync(nextDate);
+    }
 
     public async Task<bool> LoadDateAsync(DateOnly date)
     {
@@ -702,6 +772,19 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         {
             await retryOperation();
         }
+    }
+
+    private async Task<bool> RetryTaskRolloverAsync(DateOnly expectedDate)
+    {
+        if (Today != expectedDate)
+        {
+            _failedRolloverDate = null;
+            await CheckCalendarDayAsync();
+            return !HasError;
+        }
+        _failedRolloverDate = null;
+        await CheckCalendarDayAsync();
+        return !HasError;
     }
 
     private void NotifyDateProperties()

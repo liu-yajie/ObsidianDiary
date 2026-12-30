@@ -22,6 +22,7 @@ internal sealed partial class MainWindow : Window
     private bool _allowClose;
     private bool _initialized;
     private bool _hidingAfterSave;
+    private readonly DispatcherTimer _calendarTimer;
 
     public MainWindow(AppServices services)
     {
@@ -44,6 +45,18 @@ internal sealed partial class MainWindow : Window
             PointerPressedEvent,
             OnWindowPointerPressed,
             RoutingStrategies.Tunnel);
+        AddHandler(
+            KeyDownEvent,
+            OnBodyKeyDown,
+            RoutingStrategies.Tunnel);
+        AddHandler(
+            TextInputEvent,
+            OnBodyTextInput,
+            RoutingStrategies.Tunnel);
+        AddHandler(
+            PointerPressedEvent,
+            OnBodyPointerPressed,
+            RoutingStrategies.Tunnel);
         if (double.TryParse(
                 Environment.GetEnvironmentVariable("OBSIDIAN_DIARY_WINDOW_WIDTH"),
                 out var testWidth))
@@ -61,11 +74,18 @@ internal sealed partial class MainWindow : Window
         DataContext = _viewModel;
         Icon = ApplicationIconFactory.Create();
         ApplyPinState();
+        _calendarTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromSeconds(15)
+        };
+        _calendarTimer.Tick += async (_, _) =>
+            await _viewModel.CheckCalendarDayAsync();
         Closing += OnClosing;
         Opened += async (_, _) =>
         {
             _initialized = true;
             await _viewModel.InitializeAsync();
+            _calendarTimer.Start();
         };
         Activated += async (_, _) =>
         {
@@ -73,7 +93,7 @@ internal sealed partial class MainWindow : Window
             {
                 return;
             }
-            await _viewModel.ReloadAsync();
+            await _viewModel.OnActivatedAsync();
         };
     }
 

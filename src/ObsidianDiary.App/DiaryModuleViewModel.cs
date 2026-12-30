@@ -29,7 +29,9 @@ internal sealed class DiaryModuleViewModel : ObservableObject
         IsPreamble = section.IsPreamble;
         IsQuickThoughts = section.IsQuickThoughts;
         _title = section.Title;
-        _body = editorBody;
+        _body = section.IsQuickThoughts
+            ? editorBody
+            : ChecklistMarkdown.ToEditorText(editorBody);
         _level = section.Level;
         _scheduleBodySave = scheduleBodySave;
         _commitTitle = commitTitle;
@@ -62,7 +64,11 @@ internal sealed class DiaryModuleViewModel : ObservableObject
         set => SetProperty(ref _title, value);
     }
 
-    public string Body
+    public string Body => IsQuickThoughts
+        ? _body
+        : ChecklistMarkdown.ToMarkdownText(_body);
+
+    public string EditorBody
     {
         get => _body;
         set
@@ -154,7 +160,7 @@ internal sealed class DiaryModuleViewModel : ObservableObject
         _loading = true;
         try
         {
-            Body = body;
+            EditorBody = body;
         }
         finally
         {

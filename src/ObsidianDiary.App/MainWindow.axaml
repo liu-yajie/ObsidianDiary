@@ -225,7 +225,7 @@
                   </Grid>
 
                   <TextBox Classes="body"
-                           Text="{Binding Body, Mode=TwoWay}"
+                           Text="{Binding EditorBody, Mode=TwoWay}"
                            IsVisible="{Binding IsBodyEditorVisible}"
                            Tag="regular-body"
                            MinHeight="28"

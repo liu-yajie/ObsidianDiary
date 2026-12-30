@@ -459,6 +459,100 @@ public sealed partial class DiaryMarkdown
         return document.ReplaceBody(section.Identity, body);
     }
 
+    public string AppendPreambleTasks(IEnumerable<string> taskLines)
+    {
+        var tasks = NormalizeTaskLines(taskLines);
+        if (tasks.Length == 0)
+        {
+            return Content;
+        }
+
+        var preamble = _sections.FirstOrDefault(section => section.IsPreamble);
+        if (preamble is not null)
+        {
+            var body = EditorBody(preamble);
+            var combined = body.Length == 0
+                ? tasks
+                : body + NewLine + tasks;
+            return ReplaceBody(preamble.Identity, combined);
+        }
+
+        var firstHeading = _sections
+            .Where(section => !section.IsPreamble)
+            .OrderBy(section => section.HeadingStart)
+            .Select(section => (int?)section.HeadingStart)
+            .FirstOrDefault();
+        var insertAt = firstHeading ?? Content.Length;
+        var prefix = Content[..insertAt];
+        var suffix = Content[insertAt..];
+        var separatorBefore = prefix.Length == 0
+            ? string.Empty
+            : prefix.EndsWith('\n') ? NewLine : NewLine + NewLine;
+        return prefix
+               + separatorBefore
+               + tasks
+               + NewLine
+               + (suffix.Length == 0 ? string.Empty : NewLine + suffix);
+    }
+
+    public string AppendTasksUnderHeading(
+        int level,
+        string headingTitle,
+        IEnumerable<string> taskLines)
+    {
+        var tasks = NormalizeTaskLines(taskLines);
+        if (tasks.Length == 0)
+        {
+            return Content;
+        }
+
+        level = Math.Clamp(level, 2, 6);
+        var title = headingTitle.Trim();
+        if (title.Length == 0)
+        {
+            return AppendPreambleTasks(tasks.Split('\n'));
+        }
+
+        var section = _sections
+                           .Where(candidate => !candidate.IsPreamble)
+                           .Where(candidate => !candidate.IsQuickThoughts && !candidate.IsTimeGrid)
+                           .Where(candidate => string.Equals(
+                               candidate.Title,
+                               title,
+                               StringComparison.Ordinal))
+                           .OrderByDescending(candidate => candidate.Level == level)
+                           .FirstOrDefault();
+        if (section is not null)
+        {
+            var body = EditorBody(section);
+            var combined = body.Length == 0
+                ? tasks
+                : body + NewLine + tasks;
+            return ReplaceBody(section.Identity, combined);
+        }
+
+        var fixedTail = _sections.FirstOrDefault(candidate =>
+            candidate.IsQuickThoughts || candidate.IsTimeGrid);
+        var appendAt = fixedTail?.HeadingStart ?? Content.Length;
+        var left = Content[..appendAt].TrimEnd('\r', '\n');
+        var right = Content[appendAt..].TrimStart('\r', '\n');
+        var heading = new string('#', level) + " " + title;
+        var block = heading + NewLine + NewLine + tasks + NewLine;
+        var result = left.Length == 0
+            ? block
+            : left + NewLine + NewLine + block;
+        return right.Length == 0
+            ? result
+            : result + NewLine + right;
+    }
+
+    private string NormalizeTaskLines(IEnumerable<string> taskLines) =>
+        string.Join(
+            NewLine,
+            taskLines
+                .Select(line => (line ?? string.Empty).TrimEnd('\r', '\n'))
+                .Where(line => line.Length > 0));
+
     public int FindSubtreeEnd(DiarySection anchor)
     {
         var next = _sections

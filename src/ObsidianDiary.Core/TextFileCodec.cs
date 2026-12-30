@@ -17,6 +17,11 @@ public static class TextFileCodec
         CancellationToken cancellationToken = default)
     {
         var bytes = await File.ReadAllBytesAsync(path, cancellationToken);
+        return Decode(bytes);
+    }
+
+    public static TextFileData Decode(byte[] bytes)
+    {
         var hasBom = bytes.AsSpan().StartsWith(Encoding.UTF8.Preamble);
         var content = hasBom
             ? Encoding.UTF8.GetString(bytes, Encoding.UTF8.Preamble.Length,
