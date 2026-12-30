@@ -12,6 +12,7 @@ public sealed record DiarySnapshot(
 {
     public DiaryModuleNames ModuleNames { get; init; } = DiaryModuleNames.Default;
     public DiaryMarkdown Document => DiaryMarkdown.Parse(Content, ModuleNames);
+    public DiaryMetadata Metadata => DiaryMetadataMarkdown.Read(Content);
 }
 
 public sealed class DiaryFileService
@@ -57,7 +58,7 @@ public sealed class DiaryFileService
         {
             ModuleNames = _settings().ModuleNames
         };
-        if (snapshot.Document.HasContent)
+        if (snapshot.Document.HasContent || snapshot.Metadata.HasUserMetadata)
         {
             return snapshot;
         }
@@ -91,6 +92,48 @@ public sealed class DiaryFileService
         string body,
         CancellationToken cancellationToken = default) =>
         ReplaceBodyAsync(date, identity, body, null, cancellationToken);
+
+    public Task<DiarySnapshot> ReplaceTitleAsync(
+        DateOnly date,
+        string? title,
+        CancellationToken cancellationToken = default) =>
+        ReplaceTitleAsync(date, title, null, cancellationToken);
+
+    public async Task<DiarySnapshot> ReplaceTitleAsync(
+        DateOnly date,
+        string? title,
+        string? draftContent,
+        CancellationToken cancellationToken = default)
+    {
+        var snapshot = await LoadForEditAsync(
+            date,
+            draftContent,
+            createIfMissing: true,
+            cancellationToken);
+        var updated = DiaryMetadataMarkdown.SetTitle(snapshot.Content, date, title);
+        return await PersistIfHasContentAsync(snapshot, updated, cancellationToken);
+    }
+
+    public Task<DiarySnapshot> ReplaceRatingAsync(
+        DateOnly date,
+        int? rating,
+        CancellationToken cancellationToken = default) =>
+        ReplaceRatingAsync(date, rating, null, cancellationToken);
+
+    public async Task<DiarySnapshot> ReplaceRatingAsync(
+        DateOnly date,
+        int? rating,
+        string? draftContent,
+        CancellationToken cancellationToken = default)
+    {
+        var snapshot = await LoadForEditAsync(
+            date,
+            draftContent,
+            createIfMissing: true,
+            cancellationToken);
+        var updated = DiaryMetadataMarkdown.SetRating(snapshot.Content, date, rating);
+        return await PersistIfHasContentAsync(snapshot, updated, cancellationToken);
+    }
 
     public async Task<DiarySnapshot> ReplaceBodyAsync(
         DateOnly date,
@@ -303,7 +346,8 @@ public sealed class DiaryFileService
                 var data = await TextFileCodec.ReadAsync(path, cancellationToken);
                 if (DiaryMarkdown.Parse(
                         data.Content,
-                        settings.ModuleNames).HasContent)
+                        settings.ModuleNames).HasContent
+                    || DiaryMetadataMarkdown.Read(data.Content).HasUserMetadata)
                 {
                     continue;
                 }
@@ -363,7 +407,7 @@ public sealed class DiaryFileService
             {
                 ModuleNames = _settings().ModuleNames
             };
-            if (snapshot.Document.HasContent)
+            if (snapshot.Document.HasContent || snapshot.Metadata.HasUserMetadata)
             {
                 return snapshot;
             }
@@ -432,7 +476,7 @@ public sealed class DiaryFileService
             Content = content,
             NewLine = TextFileCodec.DetectNewLine(content)
         };
-        if (!updated.Document.HasContent)
+        if (!updated.Document.HasContent && !updated.Metadata.HasUserMetadata)
         {
             if (File.Exists(snapshot.Path))
             {

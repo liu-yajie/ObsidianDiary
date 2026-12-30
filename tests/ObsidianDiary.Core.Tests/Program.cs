@@ -6,10 +6,14 @@ var tests = new (string Name, Func<Task> Run)[]
     ("路径按年份生成", TestPaths),
     ("日记目录不能逃逸 vault", TestPathEscape),
     ("解析 Frontmatter、文首和多级标题", TestParse),
+    ("读写名字和评分并保留其他属性", TestDiaryMetadata),
+    ("名字评分按需写入并保留正文", TestDiaryMetadataFileService),
+    ("只有名字或评分的日记不会被清理", TestMetadataOnlyLifecycle),
     ("代码块不识别标题", TestFence),
     ("只替换目标模块正文", TestReplaceBody),
     ("删除标题保留正文和子标题", TestDeleteHeading),
     ("子标题插入当前子树末尾", TestInsertChild),
+    ("标题子树按同级顺序移动且不越过固定尾段", TestMoveHeadingSubtree),
     ("同父标题禁止重名", TestDuplicateHeadings),
     ("不同父标题允许同名", TestDifferentParentsCanShareTitle),
     ("碎碎念保留其他内容", TestQuickThoughts),
@@ -103,6 +107,156 @@ static Task TestParse()
     return Task.CompletedTask;
 }
 
+static Task TestDiaryMetadata()
+{
+    var date = new DateOnly(2026, 11, 18);
+    const string original =
+        "---\r\n"
+        + "title: '旧名字'\r\n"
+        + "rating: 8\r\n"
+        + "tags:\r\n"
+        + "  - 日记\r\n"
+        + "---\r\n"
+        + "\r\n"
+        + "## 做了什么\r\n"
+        + "\r\n正文保持原样";
+    var metadata = DiaryMetadataMarkdown.Read(original);
+    Equal("旧名字", metadata.Title);
+    Equal<int?>(8, metadata.Rating);
+    True(metadata.HasUserMetadata);
+
+    var renamed = DiaryMetadataMarkdown.SetTitle(original, date, "  格记：开发 #1  ");
+    Equal("格记：开发 #1", DiaryMetadataMarkdown.Read(renamed).Title);
+    Equal<int?>(8, DiaryMetadataMarkdown.Read(renamed).Rating);
+    True(renamed.Contains("title: \"格记：开发 #1\"\r\n", StringComparison.Ordinal));
+    True(renamed.Contains("tags:\r\n  - 日记\r\n", StringComparison.Ordinal));
+    True(renamed.Contains("\r\n\r\n## 做了什么\r\n\r\n正文保持原样", StringComparison.Ordinal));
+    True(!renamed.Replace("\r\n", string.Empty, StringComparison.Ordinal).Contains('\n'));
+
+    var withoutRating = DiaryMetadataMarkdown.SetRating(renamed, date, null);
+    Equal("格记：开发 #1", DiaryMetadataMarkdown.Read(withoutRating).Title);
+    Equal<int?>(null, DiaryMetadataMarkdown.Read(withoutRating).Rating);
+    True(!withoutRating.Contains("rating:", StringComparison.Ordinal));
+    True(withoutRating.Contains("tags:\r\n  - 日记\r\n", StringComparison.Ordinal));
+
+    var plain = "## Success\n\n正文\n";
+    var rated = DiaryMetadataMarkdown.SetRating(plain, date, 6);
+    True(rated.StartsWith("---\ndate: 2026-11-18\nrating: 6\n---\n", StringComparison.Ordinal));
+    var titled = DiaryMetadataMarkdown.SetTitle(rated, date, "格记开发");
+    True(titled.StartsWith(
+        "---\ndate: 2026-11-18\ntitle: 格记开发\nrating: 6\n---\n",
+        StringComparison.Ordinal));
+    Equal("格记开发", DiaryMetadataMarkdown.Read(titled).Title);
+    Equal<int?>(6, DiaryMetadataMarkdown.Read(titled).Rating);
+    True(titled.EndsWith("## Success\n\n正文\n", StringComparison.Ordinal));
+
+    foreach (var invalid in new[] { 0, 11, -1 })
+    {
+        var rejected = false;
+        try
+        {
+            _ = DiaryMetadataMarkdown.SetRating(plain, date, invalid);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            rejected = true;
+        }
+        True(rejected, $"评分 {invalid} 应被拒绝。");
+    }
+    return Task.CompletedTask;
+}
+
+static async Task TestDiaryMetadataFileService()
+{
+    var root = Path.Combine(
+        Path.GetTempPath(),
+        "ObsidianDiaryTests",
+        Guid.NewGuid().ToString("N"));
+    try
+    {
+        var settings = AppSettings.CreateDefault();
+        settings.VaultPath = root;
+        Directory.CreateDirectory(root);
+        var service = new DiaryFileService(() => settings);
+        var date = new DateOnly(2026, 12, 30);
+        var path = new DiaryPathResolver().Resolve(settings, date);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        const string body = "## 做了什么\r\n\r\n保留正文";
+        await File.WriteAllTextAsync(path, body, new UTF8Encoding(false));
+
+        var titled = await service.ReplaceTitleAsync(date, "年底整理");
+        Equal("年底整理", titled.Metadata.Title);
+        Equal<int?>(null, titled.Metadata.Rating);
+        True(titled.Content.EndsWith(body, StringComparison.Ordinal));
+        True(titled.Content.Contains("\r\n", StringComparison.Ordinal));
+
+        var rated = await service.ReplaceRatingAsync(date, 7);
+        Equal("年底整理", rated.Metadata.Title);
+        Equal<int?>(7, rated.Metadata.Rating);
+        True(rated.Content.EndsWith(body, StringComparison.Ordinal));
+        var disk = await File.ReadAllTextAsync(path);
+        Equal(rated.Content, disk);
+
+        var clearedTitle = await service.ReplaceTitleAsync(date, "  ");
+        Equal<string?>(null, clearedTitle.Metadata.Title);
+        Equal<int?>(7, clearedTitle.Metadata.Rating);
+        True(!clearedTitle.Content.Contains("title:", StringComparison.Ordinal));
+    }
+    finally
+    {
+        if (Directory.Exists(root))
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+}
+
+static async Task TestMetadataOnlyLifecycle()
+{
+    var root = Path.Combine(
+        Path.GetTempPath(),
+        "ObsidianDiaryTests",
+        Guid.NewGuid().ToString("N"));
+    try
+    {
+        var settings = AppSettings.CreateDefault();
+        settings.VaultPath = root;
+        Directory.CreateDirectory(root);
+        var service = new DiaryFileService(() => settings);
+        var date = new DateOnly(2027, 1, 1);
+        var path = new DiaryPathResolver().Resolve(settings, date);
+
+        var titled = await service.ReplaceTitleAsync(date, "新年的第一天");
+        True(titled.Existed);
+        True(File.Exists(path));
+        Equal("新年的第一天", titled.Metadata.Title);
+        Equal<int?>(null, titled.Metadata.Rating);
+        Equal(0, (await service.DeleteEmptyDiariesAsync()).Count);
+        var reloaded = await service.LoadAsync(date, createIfMissing: false);
+        True(reloaded.Existed);
+        Equal("新年的第一天", reloaded.Metadata.Title);
+
+        var cleared = await service.ReplaceTitleAsync(date, null);
+        True(!cleared.Existed);
+        True(!File.Exists(path));
+
+        var rated = await service.ReplaceRatingAsync(date, 10);
+        True(File.Exists(path));
+        Equal<int?>(10, rated.Metadata.Rating);
+        Equal(0, (await service.DeleteEmptyDiariesAsync()).Count);
+        var clearedRating = await service.ReplaceRatingAsync(date, null);
+        True(!clearedRating.Existed);
+        True(!File.Exists(path));
+    }
+    finally
+    {
+        if (Directory.Exists(root))
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+}
+
 static Task TestFence()
 {
     const string markdown = """
@@ -191,6 +345,73 @@ static Task TestInsertChild()
     True(result.Content.Contains(
         "### 生活\n## 想法",
         StringComparison.Ordinal));
+    return Task.CompletedTask;
+}
+
+static Task TestMoveHeadingSubtree()
+{
+    const string markdown = """
+        ## 今日完成
+
+        今天正文
+
+        ### 工作
+
+        工作正文
+
+        ### 学习
+
+        学习正文
+
+        ## 想法
+
+        想法正文
+
+        ## 碎碎念
+
+        - 09:00 想法
+
+        ## 时间格
+
+        - 🟨 09:00–09:30　学习
+        """;
+    var document = DiaryMarkdown.Parse(markdown);
+    var today = document.Sections.First(section => section.Title == "今日完成");
+    var movedToday = document.MoveHeading(today.Identity, 1);
+    True(movedToday.Moved);
+    var reparsed = DiaryMarkdown.Parse(movedToday.Content);
+    Equal("想法", reparsed.Sections.First(section => !section.IsPreamble).Title);
+    var nested = reparsed.Sections
+        .Where(section => section.Level == 3)
+        .Select(section => section.Title)
+        .ToList();
+    Equal("工作,学习", string.Join(",", nested));
+    True(reparsed.Content.IndexOf("## 想法", StringComparison.Ordinal)
+        < reparsed.Content.IndexOf("## 今日完成", StringComparison.Ordinal));
+    True(reparsed.Content.IndexOf("今天正文", StringComparison.Ordinal)
+        < reparsed.Content.IndexOf("工作正文", StringComparison.Ordinal));
+    True(reparsed.Content.IndexOf("今天正文", StringComparison.Ordinal)
+        < reparsed.Content.IndexOf("学习正文", StringComparison.Ordinal));
+
+    var work = reparsed.Sections.First(section => section.Title == "工作");
+    var movedWork = reparsed.MoveHeading(work.Identity, 1);
+    True(movedWork.Moved);
+    var reorderedChildren = DiaryMarkdown.Parse(movedWork.Content).Sections
+        .Where(section => section.Level == 3)
+        .Select(section => section.Title)
+        .ToList();
+    Equal("学习,工作", string.Join(",", reorderedChildren));
+    var todayAgain = DiaryMarkdown.Parse(movedWork.Content).Sections
+        .First(section => section.Title == "今日完成");
+    True(!DiaryMarkdown.Parse(movedWork.Content).MoveHeading(todayAgain.Identity, 1).Moved);
+
+    var fixedQuick = reparsed.Sections.First(section => section.IsQuickThoughts);
+    True(!reparsed.MoveHeading(fixedQuick.Identity, -1).Moved);
+    var inserted = reparsed.InsertHeading(null, child: false, "新增标题");
+    var insertedDocument = DiaryMarkdown.Parse(inserted.Content);
+    var insertedIndex = insertedDocument.Content.IndexOf("## 新增标题", StringComparison.Ordinal);
+    True(insertedIndex < insertedDocument.Content.IndexOf("## 碎碎念", StringComparison.Ordinal));
+    True(insertedIndex < insertedDocument.Content.IndexOf("## 时间格", StringComparison.Ordinal));
     return Task.CompletedTask;
 }
 

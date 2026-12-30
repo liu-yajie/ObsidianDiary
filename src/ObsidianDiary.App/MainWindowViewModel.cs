@@ -202,10 +202,12 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         {
             Modules.Clear();
             TimeGrid.Load([], _services.Settings.TimeGridHeading);
+            ApplyMetadata(DiaryMetadata.Empty);
             NotifyShellProperties();
             return true;
         }
 
+        _metadataSaveFailed = false;
         ClearError();
         await _writeGate.WaitAsync();
         try
@@ -216,6 +218,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
             ClearModuleState();
             Modules.Clear();
             _workingContent = snapshot.Content;
+            ApplyMetadata(snapshot.Metadata);
             var document = snapshot.Document;
             foreach (var section in document.Sections)
             {
@@ -257,6 +260,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
             Modules.Clear();
             TimeGrid.Load([], _services.Settings.TimeGridHeading);
             _workingContent = string.Empty;
+            ApplyMetadata(DiaryMetadata.Empty);
             NotifyShellProperties();
             return false;
         }
@@ -313,6 +317,11 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         if (!HasVault)
         {
             return true;
+        }
+
+        if (!await CommitDiaryTitleAsync())
+        {
+            return false;
         }
 
         if (!await TimeGrid.CommitDirtyAsync())
@@ -646,6 +655,7 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         ClearModuleState();
         Modules.Clear();
         _workingContent = snapshot.Content;
+        ApplyMetadata(snapshot.Metadata);
         var document = snapshot.Document;
         foreach (var section in document.Sections)
         {
@@ -758,7 +768,8 @@ internal sealed partial class MainWindowViewModel : ObservableObject
 
     private void ClearErrorWhenAllModulesSaved()
     {
-        if (_pendingTitleSaves.Count == 0
+        if (!_metadataSaveFailed
+            && _pendingTitleSaves.Count == 0
             && !Modules.Any(module => module.HasError))
         {
             ClearError();

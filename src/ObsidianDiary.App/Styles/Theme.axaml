@@ -360,6 +360,72 @@
     <Setter Property="MinHeight" Value="38" />
   </Style>
 
+  <Style Selector="TextBox.diary-title">
+    <Setter Property="MinHeight" Value="32" />
+    <Setter Property="Height" Value="32" />
+    <Setter Property="Padding" Value="2,3" />
+    <Setter Property="FontSize" Value="15" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="TextBox.diary-title:focus">
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+
+  <Style Selector="TextBox.diary-title /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+
+  <Style Selector="TextBox.diary-title:focus /template/ Border#PART_BorderElement">
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+
+  <Style Selector="Button.rating-trigger">
+    <Setter Property="MinHeight" Value="32" />
+    <Setter Property="Height" Value="32" />
+    <Setter Property="Padding" Value="10,0" />
+    <Setter Property="CornerRadius" Value="16" />
+    <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource DividerBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+
+  <Style Selector="Button.rating-option">
+    <Setter Property="Width" Value="34" />
+    <Setter Property="Height" Value="34" />
+    <Setter Property="MinHeight" Value="34" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Margin" Value="2" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource DividerBrush}" />
+  </Style>
+
+  <Style Selector="Button.rating-option.selected">
+    <Setter Property="Background" Value="{StaticResource InkBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource InkInverseBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource InkBrush}" />
+  </Style>
+
+  <Style Selector="Button.rating-option.selected:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource InkBrush}" />
+    <Setter Property="Opacity" Value="0.88" />
+  </Style>
+
+  <Style Selector="Button.rating-clear">
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="Padding" Value="4,2" />
+    <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+    <Setter Property="FontSize" Value="13" />
+  </Style>
+
   <Style Selector="TextBlock.label">
     <Setter Property="FontSize" Value="13" />
     <Setter Property="FontWeight" Value="SemiBold" />
@@ -510,6 +576,18 @@
     <Setter Property="CornerRadius" Value="5" />
   </Style>
 
+  <Style Selector="StackPanel.time-grid-time-content">
+    <Setter Property="RenderTransform" Value="translate(0px, 2px)" />
+  </Style>
+
+  <Style Selector="StackPanel.time-grid-category-content">
+    <Setter Property="RenderTransform" Value="translate(0px, 2px)" />
+  </Style>
+
+  <Style Selector="TextBlock.time-grid-marker">
+    <Setter Property="RenderTransform" Value="translate(0px, 2px)" />
+  </Style>
+
   <Style Selector="TextBlock.time-grid-caret">
     <Setter Property="Opacity" Value="0" />
     <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}" />
@@ -560,6 +638,26 @@
   <Style Selector="Button.secondary.selected">
     <Setter Property="Background" Value="{StaticResource SelectedBrush}" />
     <Setter Property="BorderBrush" Value="{StaticResource InkBrush}" />
+  </Style>
+
+  <Style Selector="ScrollBar[IsExpanded=true] /template/ Grid#Root">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+
+  <Style Selector="ScrollBar[IsExpanded=true] /template/ Rectangle#TrackRect">
+    <Setter Property="Opacity" Value="0" />
+  </Style>
+
+  <Style Selector="ScrollBar[IsExpanded=true] /template/ RepeatButton">
+    <Setter Property="Opacity" Value="0" />
+  </Style>
+
+  <Style Selector="ScrollBar:vertical[IsExpanded=true] /template/ Thumb">
+    <Setter Property="RenderTransform" Value="scaleX(0.125) translateX(-2px)" />
+  </Style>
+
+  <Style Selector="ScrollBar:horizontal[IsExpanded=true] /template/ Thumb">
+    <Setter Property="RenderTransform" Value="scaleY(0.125) translateY(-2px)" />
   </Style>
 
 </Styles>
