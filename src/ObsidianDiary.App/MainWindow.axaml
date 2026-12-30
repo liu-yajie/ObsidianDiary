@@ -238,13 +238,13 @@
                       <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="local:QuickThoughtRowViewModel">
                           <Border Classes="record-row quick-thought-row">
-                            <Grid ColumnDefinitions="46,*,20"
+                            <Grid ColumnDefinitions="54,*,20"
                                   ColumnSpacing="4">
                             <TextBox Classes="record-inline-text"
                                      Text="{Binding Time, Mode=TwoWay}"
                                      IsVisible="{Binding IsStructured}"
                                      FontFamily="Cascadia Mono, Consolas"
-                                     FontSize="13"
+                                     FontSize="12"
                                      Foreground="{StaticResource TextSecondaryBrush}"
                                      MaxLength="5"
                                      AutomationProperties.Name="时间" />
