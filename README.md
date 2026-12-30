@@ -1,6 +1,8 @@
-# Obsidian 日记 1.0
+# Obsidian 日记 1.1
 
 一个直接读写 Obsidian 每日 Markdown 笔记的 Windows 桌面工具。日记只保存在 vault 中，不使用数据库，也不做二次同步。
+
+![Obsidian 日记界面预览](docs/images/obsidian-diary-preview.png)
 
 ## 功能
 
