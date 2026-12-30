@@ -461,7 +461,7 @@
   </Style>
 
   <Style Selector="Button.row-delete">
-    <Setter Property="Width" Value="28" />
+    <Setter Property="Width" Value="20" />
     <Setter Property="Height" Value="32" />
     <Setter Property="MinHeight" Value="32" />
     <Setter Property="Padding" Value="0" />

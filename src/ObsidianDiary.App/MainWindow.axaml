@@ -238,8 +238,8 @@
                       <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="local:QuickThoughtRowViewModel">
                           <Border Classes="record-row quick-thought-row">
-                            <Grid ColumnDefinitions="76,*,28"
-                                  ColumnSpacing="2">
+                            <Grid ColumnDefinitions="46,*,20"
+                                  ColumnSpacing="4">
                             <TextBox Classes="record-inline-text"
                                      Text="{Binding Time, Mode=TwoWay}"
                                      IsVisible="{Binding IsStructured}"
@@ -333,7 +333,7 @@
                   <Border Classes="record-row time-grid-line"
                           GotFocus="OnTimeGridRowGotFocus"
                           LostFocus="OnTimeGridRowLostFocus">
-                    <Grid ColumnDefinitions="20,94,Auto,*,28"
+                    <Grid ColumnDefinitions="20,94,Auto,*,20"
                           ColumnSpacing="2">
                       <TextBlock Text="{Binding Marker}"
                                  FontFamily="Segoe UI Emoji"
