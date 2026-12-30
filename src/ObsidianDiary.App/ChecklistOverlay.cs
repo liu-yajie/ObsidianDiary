@@ -15,6 +15,8 @@ internal sealed class ChecklistOverlay : Canvas
     private readonly List<MarkerPlacement> _placements = [];
     private TextBox? _editor;
     private bool _refreshQueued;
+    private Color _accentColor;
+    private Color _fillColor;
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
@@ -76,6 +78,10 @@ internal sealed class ChecklistOverlay : Canvas
 
     private void RefreshMarkers()
     {
+        var option = TaskColorPalette.Find(
+            (Application.Current as App)?.Services?.Settings.CompletedTaskColor);
+        var accent = Color.Parse(option.Accent);
+        var fill = Color.Parse(option.Fill);
         var editor = _editor;
         var presenter = editor?.GetVisualDescendants()
             .OfType<TextPresenter>()
@@ -84,7 +90,7 @@ internal sealed class ChecklistOverlay : Canvas
         var origin = presenter?.TranslatePoint(default, this);
         if (editor is null || presenter is null || layout is null || origin is null)
         {
-            ReplaceMarkers([]);
+            ReplaceMarkers([], accent, fill);
             return;
         }
 
@@ -118,21 +124,32 @@ internal sealed class ChecklistOverlay : Canvas
             }
             lineTop += line.Height;
         }
-        ReplaceMarkers(placements);
+        ReplaceMarkers(placements, accent, fill);
     }
 
-    private void ReplaceMarkers(IReadOnlyList<MarkerPlacement> placements)
+    private void ReplaceMarkers(
+        IReadOnlyList<MarkerPlacement> placements,
+        Color accent,
+        Color fill)
     {
-        if (_placements.SequenceEqual(placements))
+        if (_accentColor == accent
+            && _fillColor == fill
+            && _placements.SequenceEqual(placements))
         {
             return;
         }
+        _accentColor = accent;
+        _fillColor = fill;
         _placements.Clear();
         _placements.AddRange(placements);
         Children.Clear();
         foreach (var placement in placements)
         {
-            var marker = new ChecklistMarker(placement.StateIndex, placement.IsChecked);
+            var marker = new ChecklistMarker(
+                placement.StateIndex,
+                placement.IsChecked,
+                accent,
+                fill);
             marker.PointerPressed += OnMarkerPressed;
             SetLeft(marker, placement.Left);
             SetTop(marker, placement.Top);
@@ -200,26 +217,36 @@ internal sealed class ChecklistMarker : Control
 {
     public const double BoxSize = 14;
 
-    private static readonly IBrush CompletedFill =
-        new SolidColorBrush(Color.Parse("#E6F7F2"));
-    private static readonly IBrush HoverFill =
-        new SolidColorBrush(Color.Parse("#F0FBF8"));
     private static readonly IBrush IdleBorder =
         new SolidColorBrush(Color.Parse("#7C8790"));
-    private static readonly IBrush TealBorder =
-        new SolidColorBrush(Color.Parse("#0D9488"));
     private static readonly IPen IdleOutline = new Pen(IdleBorder, 1.25);
-    private static readonly IPen TealOutline = new Pen(TealBorder, 1.25);
-    private static readonly IPen CheckOutline = new Pen(TealBorder, 1.6);
     private static readonly Geometry CheckGeometry =
         StreamGeometry.Parse("M 3.2,7.1 L 5.9,9.8 L 10.8,4.7");
 
+    private readonly IBrush _accentBrush;
+    private readonly IBrush _fillBrush;
+    private readonly IBrush _hoverFillBrush;
+    private readonly IPen _accentOutline;
+    private readonly IPen _checkOutline;
     private bool _isPointerOver;
 
-    public ChecklistMarker(int stateIndex, bool isChecked)
+    public ChecklistMarker(
+        int stateIndex,
+        bool isChecked,
+        Color accent,
+        Color fill)
     {
         StateIndex = stateIndex;
         IsChecked = isChecked;
+        _accentBrush = new SolidColorBrush(accent);
+        _fillBrush = new SolidColorBrush(fill);
+        _hoverFillBrush = new SolidColorBrush(Color.FromArgb(
+            20,
+            accent.R,
+            accent.G,
+            accent.B));
+        _accentOutline = new Pen(_accentBrush, 1.25);
+        _checkOutline = new Pen(_accentBrush, 1.6);
         Width = BoxSize;
         Height = BoxSize;
         Focusable = false;
@@ -231,14 +258,14 @@ internal sealed class ChecklistMarker : Control
     public override void Render(DrawingContext context)
     {
         var fill = IsChecked
-            ? CompletedFill
-            : _isPointerOver ? HoverFill : Brushes.Transparent;
-        var outline = IsChecked || _isPointerOver ? TealOutline : IdleOutline;
+            ? _fillBrush
+            : _isPointerOver ? _hoverFillBrush : Brushes.Transparent;
+        var outline = IsChecked || _isPointerOver ? _accentOutline : IdleOutline;
         var frame = new Rect(0.75, 0.75, BoxSize - 1.5, BoxSize - 1.5);
         context.DrawRectangle(fill, outline, frame, 3, 3, default);
         if (IsChecked)
         {
-            context.DrawGeometry(null, CheckOutline, CheckGeometry);
+            context.DrawGeometry(null, _checkOutline, CheckGeometry);
         }
     }
 

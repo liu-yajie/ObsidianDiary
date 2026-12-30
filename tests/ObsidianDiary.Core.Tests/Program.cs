@@ -372,6 +372,14 @@ static Task TestChecklistEditing()
     const string fenced = "```\n- [ ] 示例\n```";
     Equal(fenced, ChecklistMarkdown.ToEditorText(fenced));
     Equal(fenced, ChecklistMarkdown.ToMarkdownText(fenced));
+
+    Equal(9, TaskColorPalette.Options.Count);
+    var appearance = AppSettings.CreateDefault();
+    Equal(TaskColorPalette.DefaultAccent, appearance.CompletedTaskColor);
+    appearance.CompletedTaskColor = "#0D9488";
+    Equal("#0D9488", appearance.Normalize().CompletedTaskColor);
+    appearance.CompletedTaskColor = "not-a-color";
+    Equal(TaskColorPalette.DefaultAccent, appearance.Normalize().CompletedTaskColor);
     return Task.CompletedTask;
 }
 

@@ -36,6 +36,7 @@ internal sealed partial class SettingsWindow : Window
         MainWindowHotkeyBox.Text = settings.MainWindowHotkey;
         HotkeyBox.Text = settings.QuickCaptureHotkey;
         StartWithWindowsBox.IsChecked = settings.StartWithWindows;
+        InitializeTaskColorPalette(settings.CompletedTaskColor);
         foreach (var category in settings.TimeGridCategories)
         {
             AddTimeGridCategoryRow(category);
@@ -84,6 +85,7 @@ internal sealed partial class SettingsWindow : Window
             settings.MainWindowHotkey = (MainWindowHotkeyBox.Text ?? string.Empty).Trim();
             settings.QuickCaptureHotkey = (HotkeyBox.Text ?? string.Empty).Trim();
             settings.StartWithWindows = StartWithWindowsBox.IsChecked == true;
+            settings.CompletedTaskColor = _selectedTaskColor;
             settings.Template = CommitTemplateEditor(quickThoughtsHeading);
             settings.RenameQuickThoughtsHeading(quickThoughtsHeading);
             settings.RenameTimeGridHeading(timeGridHeading);

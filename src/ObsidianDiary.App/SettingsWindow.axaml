@@ -102,6 +102,28 @@
         <Border Height="1" Background="{StaticResource DividerBrush}" />
 
         <StackPanel Spacing="8">
+          <TextBlock Text="已完成待办颜色" Classes="settings-section" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Canvas x:Name="CompletedTaskColorPreview"
+                    Width="14"
+                    Height="14"
+                    VerticalAlignment="Center" />
+            <TextBlock Text="整理需求"
+                       FontSize="15"
+                       VerticalAlignment="Center" />
+          </StackPanel>
+          <StackPanel x:Name="CompletedTaskColorOptions"
+                      Orientation="Horizontal"
+                      Spacing="8" />
+          <TextBlock Text="未完成方框保持中性灰；点击色点即可更换已完成待办的颜色。"
+                     Classes="secondary"
+                     FontSize="12"
+                     TextWrapping="Wrap" />
+        </StackPanel>
+
+        <Border Height="1" Background="{StaticResource DividerBrush}" />
+
+        <StackPanel Spacing="8">
           <TextBlock Text="固定模块名称" Classes="settings-section" />
           <Grid ColumnDefinitions="96,*"
                 RowDefinitions="Auto,Auto"

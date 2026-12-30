@@ -18,6 +18,8 @@ internal sealed partial class App : Application
     private MainWindow? _mainWindow;
     private QuickThoughtWindow? _quickWindow;
 
+    internal AppServices? Services => _services;
+
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
     public override void OnFrameworkInitializationCompleted()

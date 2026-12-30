@@ -66,6 +66,7 @@ public sealed class AppSettings
     public bool PinWindowOnTop { get; set; }
     public string QuickThoughtsHeading { get; set; } = DefaultQuickThoughtsHeading;
     public string TimeGridHeading { get; set; } = DefaultTimeGridHeading;
+    public string CompletedTaskColor { get; set; } = TaskColorPalette.DefaultAccent;
     public List<string> QuickThoughtsHeadingAliases { get; set; } =
         [DefaultQuickThoughtsHeading];
     public List<string> TimeGridHeadingAliases { get; set; } =
@@ -144,6 +145,7 @@ public sealed class AppSettings
             TimeGridHeadingAliases,
             TimeGridHeading,
             DefaultTimeGridHeading);
+        CompletedTaskColor = TaskColorPalette.Normalize(CompletedTaskColor);
 
         Template ??= [];
         Template = Template
@@ -249,6 +251,7 @@ public sealed class AppSettings
         PinWindowOnTop = PinWindowOnTop,
         QuickThoughtsHeading = QuickThoughtsHeading,
         TimeGridHeading = TimeGridHeading,
+        CompletedTaskColor = CompletedTaskColor,
         QuickThoughtsHeadingAliases = QuickThoughtsHeadingAliases.ToList(),
         TimeGridHeadingAliases = TimeGridHeadingAliases.ToList(),
         Template = Template
