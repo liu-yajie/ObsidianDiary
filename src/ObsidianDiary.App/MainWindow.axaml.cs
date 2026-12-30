@@ -326,11 +326,17 @@ internal sealed partial class MainWindow : Window
 
         if (!module.IsPreamble && !module.IsQuickThoughts)
         {
-            var inTemplate = _viewModel.IsInTemplate(module);
+            menu.Items.Add(new Separator());
             AddMenuItem(
                 menu,
-                inTemplate ? "从默认模板移除" : "设为默认模板",
-                () => _viewModel.SetTemplateMembership(module, !inTemplate));
+                "上移",
+                () => _ = _viewModel.MoveHeadingAsync(module, -1),
+                enabled: _viewModel.CanMoveHeading(module, -1));
+            AddMenuItem(
+                menu,
+                "下移",
+                () => _ = _viewModel.MoveHeadingAsync(module, 1),
+                enabled: _viewModel.CanMoveHeading(module, 1));
         }
 
         if (!module.IsPreamble && !module.IsQuickThoughts)
@@ -361,6 +367,12 @@ internal sealed partial class MainWindow : Window
 
     private void OnHeadingKeyDown(object? sender, KeyEventArgs e)
     {
+        if (_headingDrag?.IsDragging == true && e.Key == Key.Escape)
+        {
+            CancelHeadingDrag();
+            e.Handled = true;
+            return;
+        }
         if (e.Key is not (Key.Enter or Key.Return)
             || e.Source is not TextBox
             {
@@ -430,12 +442,14 @@ internal sealed partial class MainWindow : Window
         MenuFlyout menu,
         string header,
         Action action,
-        bool danger = false)
+        bool danger = false,
+        bool enabled = true)
     {
         var item = new MenuItem
         {
             Header = header,
-            Command = new RelayCommand(action)
+            Command = new RelayCommand(action),
+            IsEnabled = enabled
         };
         if (danger)
         {

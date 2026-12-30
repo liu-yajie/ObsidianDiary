@@ -114,7 +114,8 @@
             <TextBox x:Name="QuickThoughtsHeadingBox"
                      Grid.Column="1"
                      Classes="field"
-                     PlaceholderText="碎碎念" />
+                     PlaceholderText="碎碎念"
+                     TextChanged="OnModuleHeadingTextChanged" />
             <TextBlock Grid.Row="1"
                        Text="时间格"
                        Classes="secondary"
@@ -124,7 +125,8 @@
                      Grid.Row="1"
                      Grid.Column="1"
                      Classes="field"
-                     PlaceholderText="时间格" />
+                     PlaceholderText="时间格"
+                     TextChanged="OnModuleHeadingTextChanged" />
           </Grid>
           <TextBlock Text="用于新建日记和新写入的固定模块；历史日记中的旧名称继续兼容。"
                      Classes="secondary"
@@ -142,17 +144,42 @@
                     Content="恢复初始模板"
                     Click="OnResetTemplateClick" />
           </Grid>
+          <Grid x:Name="TemplateEditorHost">
+            <StackPanel x:Name="TemplateEditorList"
+                        Spacing="4" />
+            <Canvas x:Name="TemplateDragOverlay"
+                    IsHitTestVisible="False">
+              <Border x:Name="TemplateDropIndicator"
+                      Height="2"
+                      Background="{StaticResource InkBrush}"
+                      CornerRadius="1"
+                      IsVisible="False" />
+            </Canvas>
+          </Grid>
+          <Button Classes="secondary"
+                  Content="+ 添加普通标题"
+                  HorizontalAlignment="Left"
+                  Click="OnAddTopLevelTemplateHeadingClick" />
           <Border Background="{StaticResource SurfaceBrush}"
                   BorderBrush="{StaticResource DividerBrush}"
                   BorderThickness="1"
                   CornerRadius="8"
-                  Padding="14">
-            <TextBlock x:Name="TemplatePreviewBox"
-                       FontFamily="Cascadia Mono, Consolas"
-                       FontSize="13"
-                       LineHeight="22"
-                       TextWrapping="Wrap" />
+                  Padding="10,8">
+            <StackPanel Spacing="2">
+              <TextBlock Text="固定末尾"
+                         Classes="secondary"
+                         FontSize="12" />
+              <TextBlock x:Name="TemplateFixedPreview"
+                         FontFamily="Cascadia Mono, Consolas"
+                         FontSize="13"
+                         LineHeight="24"
+                         TextWrapping="Wrap" />
+            </StackPanel>
           </Border>
+          <TextBlock Text="拖动左侧 # 可排序；普通标题的修改只作用于以后新建的日记。"
+                     Classes="secondary"
+                     FontSize="12"
+                     TextWrapping="Wrap" />
         </StackPanel>
 
         <Border Height="1" Background="{StaticResource DividerBrush}" />

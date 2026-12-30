@@ -437,6 +437,46 @@ internal sealed partial class MainWindowViewModel : ObservableObject
         ApplySnapshot(date, snapshot);
     }
 
+    public async Task<bool> MoveHeadingAsync(
+        DiaryModuleViewModel module,
+        int siblingOffset)
+    {
+        if (module.IsPreamble || module.IsQuickThoughts || siblingOffset == 0)
+        {
+            return false;
+        }
+        if (!await FlushPendingSavesAsync())
+        {
+            return false;
+        }
+
+        var date = SelectedDate;
+        DiarySnapshot snapshot;
+        await _writeGate.WaitAsync();
+        try
+        {
+            snapshot = await _services.Diary.MoveHeadingAsync(
+                date,
+                module.Identity,
+                siblingOffset,
+                _workingContent);
+            _workingContent = snapshot.Content;
+            ClearErrorWhenAllModulesSaved();
+        }
+        catch (Exception exception)
+        {
+            AppLog.Write(exception, "Move diary heading failed");
+            ShowError(exception.Message);
+            return false;
+        }
+        finally
+        {
+            _writeGate.Release();
+        }
+        ApplySnapshot(date, snapshot);
+        return true;
+    }
+
     public void SetVaultPath(string path)
     {
         var settings = _services.Settings.Clone();

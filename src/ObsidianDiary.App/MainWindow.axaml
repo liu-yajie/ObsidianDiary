@@ -119,6 +119,17 @@
       </Grid>
     </Border>
 
+    <Canvas x:Name="HeadingDragOverlay"
+            Grid.RowSpan="2"
+            ZIndex="100"
+            IsHitTestVisible="False">
+      <Border x:Name="HeadingDropIndicator"
+              Height="2"
+              Background="{StaticResource InkBrush}"
+              CornerRadius="1"
+              IsVisible="False" />
+    </Canvas>
+
     <Grid Grid.Row="1">
       <Border x:Name="PageFocusSink"
               Width="1"
@@ -169,12 +180,21 @@
                             HorizontalAlignment="Stretch">
                   <Grid IsVisible="{Binding ShowHeading}"
                         ColumnDefinitions="Auto,*,36">
-                    <TextBlock Text="{Binding LevelLabel}"
-                               Width="32"
-                               Classes="muted"
-                               FontFamily="Cascadia Mono, Consolas"
-                               FontSize="12"
-                               VerticalAlignment="Center" />
+                    <Border Grid.Column="0"
+                            Classes="heading-drag-handle"
+                            IsHitTestVisible="{Binding IsMovableHeading}"
+                            PointerPressed="OnHeadingDragPointerPressed"
+                            PointerMoved="OnHeadingDragPointerMoved"
+                            PointerReleased="OnHeadingDragPointerReleased"
+                            PointerCaptureLost="OnHeadingDragPointerCaptureLost"
+                            ToolTip.Tip="按住拖动排序">
+                      <TextBlock Text="{Binding LevelLabel}"
+                                 Classes="muted"
+                                 FontFamily="Cascadia Mono, Consolas"
+                                 FontSize="12"
+                                 HorizontalAlignment="Center"
+                                 VerticalAlignment="Center" />
+                    </Border>
                     <TextBox Grid.Column="1"
                              Classes="heading"
                              Text="{Binding Title, Mode=TwoWay}"

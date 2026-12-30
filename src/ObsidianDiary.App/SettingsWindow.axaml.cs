@@ -12,7 +12,6 @@ internal sealed partial class SettingsWindow : Window
     private readonly AppServices _services;
     private readonly string _registeredMainHotkey;
     private readonly string _registeredQuickHotkey;
-    private IReadOnlyList<TemplateHeading> _template;
     private TextBox? _recordingHotkeyBox;
     private TextBox? _invalidHotkeyBox;
     private string _recordingOriginalText = string.Empty;
@@ -22,13 +21,14 @@ internal sealed partial class SettingsWindow : Window
     {
         _services = services;
         InitializeComponent();
+        AddHandler(
+            KeyDownEvent,
+            OnSettingsWindowKeyDown,
+            RoutingStrategies.Tunnel);
         Icon = ApplicationIconFactory.Create();
         var settings = services.Settings;
         _registeredMainHotkey = settings.MainWindowHotkey;
         _registeredQuickHotkey = settings.QuickCaptureHotkey;
-        _template = settings.Template
-            .Select(item => new TemplateHeading(item.Level, item.Text))
-            .ToList();
         VaultPathBox.Text = settings.VaultPath;
         DailyFolderBox.Text = settings.DailyFolder;
         QuickThoughtsHeadingBox.Text = settings.QuickThoughtsHeading;
@@ -40,7 +40,7 @@ internal sealed partial class SettingsWindow : Window
         {
             AddTimeGridCategoryRow(category);
         }
-        UpdateTemplatePreview();
+        InitializeTemplateEditor(settings.Template, settings.ModuleNames);
         _initializing = false;
         ValidateHotkeys(checkAvailability: false);
     }
@@ -84,9 +84,7 @@ internal sealed partial class SettingsWindow : Window
             settings.MainWindowHotkey = (MainWindowHotkeyBox.Text ?? string.Empty).Trim();
             settings.QuickCaptureHotkey = (HotkeyBox.Text ?? string.Empty).Trim();
             settings.StartWithWindows = StartWithWindowsBox.IsChecked == true;
-            settings.Template = _template
-                .Select(item => new TemplateHeading(item.Level, item.Text))
-                .ToList();
+            settings.Template = CommitTemplateEditor(quickThoughtsHeading);
             settings.RenameQuickThoughtsHeading(quickThoughtsHeading);
             settings.RenameTimeGridHeading(timeGridHeading);
             ValidateModuleHeadingsAgainstTemplate(
@@ -126,9 +124,6 @@ internal sealed partial class SettingsWindow : Window
             }
             _services.SaveSettings(settings, notify: false);
             settingsSaved = true;
-            _template = settings.Template
-                .Select(item => new TemplateHeading(item.Level, item.Text))
-                .ToList();
             SetSavingState(true, "正在保存设置…");
             var migration = new DiaryModuleMigrationResult(0, 0, [], []);
             if (settings.VaultPath.Length > 0)
@@ -192,8 +187,9 @@ internal sealed partial class SettingsWindow : Window
 
     private void OnResetTemplateClick(object? sender, RoutedEventArgs e)
     {
-        _template = AppSettings.CreateDefaultTemplate();
-        UpdateTemplatePreview();
+        InitializeTemplateEditor(
+            AppSettings.CreateDefaultTemplate(),
+            _services.Settings.ModuleNames);
     }
 
     private void OnCancelClick(object? sender, RoutedEventArgs e) => Close();
@@ -561,13 +557,6 @@ internal sealed partial class SettingsWindow : Window
             return $"F{value - (int)Key.F1 + 1}";
         }
         return null;
-    }
-
-    private void UpdateTemplatePreview()
-    {
-        TemplatePreviewBox.Text = string.Join(
-            Environment.NewLine,
-            _template.Select(item => new string('#', item.Level) + " " + item.Text));
     }
 
 }

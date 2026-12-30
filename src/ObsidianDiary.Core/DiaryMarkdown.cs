@@ -287,8 +287,9 @@ public sealed partial class DiaryMarkdown
         if (anchorIdentity is null)
         {
             title = MakeSiblingTitleUnique(title, 2, parentOrder: 0);
-            var timeGrid = _sections.FirstOrDefault(section => section.IsTimeGrid);
-            var appendAt = timeGrid?.HeadingStart ?? Content.Length;
+            var fixedTail = _sections.FirstOrDefault(section =>
+                section.IsQuickThoughts || section.IsTimeGrid);
+            var appendAt = fixedTail?.HeadingStart ?? Content.Length;
             var separator = appendAt == 0
                             || Content[Math.Max(0, appendAt - 1)] == '\n'
                 ? string.Empty
@@ -330,6 +331,42 @@ public sealed partial class DiaryMarkdown
             .OrderByDescending(section => section.HeadingStart <= insertAt)
             .First();
         return new InsertHeadingResult(insertedContent, insertedSection.Identity);
+    }
+
+    public MoveHeadingResult MoveHeading(SectionIdentity identity, int siblingOffset)
+    {
+        var target = Find(identity);
+        if (target is null || !IsMovable(target) || siblingOffset == 0)
+        {
+            return new MoveHeadingResult(Content, identity, false);
+        }
+
+        var siblings = GetSiblings(target);
+        var currentIndex = siblings.FindIndex(section => section.Order == target.Order);
+        var targetIndex = currentIndex + siblingOffset;
+        if (currentIndex < 0 || targetIndex < 0 || targetIndex >= siblings.Count)
+        {
+            return new MoveHeadingResult(Content, identity, false);
+        }
+
+        var content = Content;
+        var currentIdentity = target.Identity;
+        var step = Math.Sign(siblingOffset);
+        for (var index = 0; index < Math.Abs(siblingOffset); index++)
+        {
+            var document = Parse(content, ModuleNames);
+            var section = document.Find(currentIdentity);
+            if (section is null
+                || !document.TrySwapWithAdjacentSibling(
+                    section,
+                    step,
+                    out content,
+                    out currentIdentity))
+            {
+                return new MoveHeadingResult(Content, identity, false);
+            }
+        }
+        return new MoveHeadingResult(content, currentIdentity, true);
     }
 
     public string EnsureQuickThoughts()
@@ -429,6 +466,94 @@ public sealed partial class DiaryMarkdown
             .Where(section => section.Order > anchor.Order)
             .FirstOrDefault(section => section.Level <= anchor.Level);
         return next?.HeadingStart ?? Content.Length;
+    }
+
+    private static bool IsMovable(DiarySection section) =>
+        !section.IsPreamble && !section.IsQuickThoughts && !section.IsTimeGrid;
+
+    private List<DiarySection> GetSiblings(DiarySection section)
+    {
+        var parentOrder = FindParentOrder(section.Order, section.Level);
+        return _sections
+            .Where(IsMovable)
+            .Where(candidate => candidate.Level == section.Level)
+            .Where(candidate => FindParentOrder(candidate.Order, candidate.Level) == parentOrder)
+            .ToList();
+    }
+
+    private bool TrySwapWithAdjacentSibling(
+        DiarySection target,
+        int direction,
+        out string content,
+        out SectionIdentity identity)
+    {
+        content = Content;
+        identity = target.Identity;
+        var siblings = GetSiblings(target);
+        var index = siblings.FindIndex(section => section.Order == target.Order);
+        var adjacentIndex = index + direction;
+        if (index < 0 || adjacentIndex < 0 || adjacentIndex >= siblings.Count)
+        {
+            return false;
+        }
+
+        var adjacent = siblings[adjacentIndex];
+        var earlier = direction < 0 ? adjacent : target;
+        var later = direction < 0 ? target : adjacent;
+        var laterEnd = FindSubtreeEnd(later);
+        if (FindSubtreeEnd(earlier) != later.HeadingStart)
+        {
+            return false;
+        }
+
+        var before = Content[..earlier.HeadingStart];
+        var (earlierCore, separator) = SplitTrailingSeparator(
+            Content,
+            earlier.HeadingStart,
+            later.HeadingStart);
+        var (laterCore, trailingSeparator) = SplitTrailingSeparator(
+            Content,
+            later.HeadingStart,
+            laterEnd);
+        var movedStart = direction < 0
+            ? before.Length
+            : before.Length + laterCore.Length + separator.Length;
+        content = before
+                  + laterCore
+                  + separator
+                  + earlierCore
+                  + trailingSeparator
+                  + Content[laterEnd..];
+
+        var moved = Parse(content, ModuleNames).Sections.FirstOrDefault(section =>
+            !section.IsPreamble && section.HeadingStart == movedStart);
+        if (moved is null)
+        {
+            content = Content;
+            return false;
+        }
+        identity = moved.Identity;
+        return true;
+    }
+
+    private static (string Core, string Separator) SplitTrailingSeparator(
+        string content,
+        int start,
+        int end)
+    {
+        var lastContent = end - 1;
+        while (lastContent >= start && char.IsWhiteSpace(content[lastContent]))
+        {
+            lastContent--;
+        }
+        if (lastContent < start)
+        {
+            return (content[start..end], string.Empty);
+        }
+
+        var coreEnd = content.IndexOf('\n', lastContent);
+        coreEnd = coreEnd >= 0 && coreEnd < end ? coreEnd + 1 : end;
+        return (content[start..coreEnd], content[coreEnd..end]);
     }
 
     public DiaryMarkdown EnsureQuickThoughtsDocument() =>
@@ -567,3 +692,8 @@ public sealed partial class DiaryMarkdown
 }
 
 public sealed record InsertHeadingResult(string Content, SectionIdentity Identity);
+
+public sealed record MoveHeadingResult(
+    string Content,
+    SectionIdentity Identity,
+    bool Moved);

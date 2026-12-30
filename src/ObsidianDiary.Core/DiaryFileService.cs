@@ -183,6 +183,34 @@ public sealed class DiaryFileService
         return await PersistIfHasContentAsync(snapshot, result.Content, cancellationToken);
     }
 
+    public Task<DiarySnapshot> MoveHeadingAsync(
+        DateOnly date,
+        SectionIdentity identity,
+        int siblingOffset,
+        CancellationToken cancellationToken = default) =>
+        MoveHeadingAsync(date, identity, siblingOffset, null, cancellationToken);
+
+    public async Task<DiarySnapshot> MoveHeadingAsync(
+        DateOnly date,
+        SectionIdentity identity,
+        int siblingOffset,
+        string? draftContent,
+        CancellationToken cancellationToken = default)
+    {
+        var snapshot = await LoadForEditAsync(
+            date,
+            draftContent,
+            createIfMissing: false,
+            cancellationToken);
+        EnsureEditable(snapshot, draftContent);
+        var result = snapshot.Document.MoveHeading(identity, siblingOffset);
+        if (!result.Moved)
+        {
+            throw new InvalidOperationException("标题已经无法继续向该方向移动。");
+        }
+        return await PersistIfHasContentAsync(snapshot, result.Content, cancellationToken);
+    }
+
     public async Task<DiarySnapshot> AppendQuickThoughtAsync(
         DateOnly date,
         TimeOnly time,

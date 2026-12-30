@@ -42,6 +42,7 @@ internal sealed class DiaryModuleViewModel : ObservableObject
     public SectionIdentity Identity { get; set; }
     public bool IsPreamble { get; }
     public bool IsQuickThoughts { get; }
+    public bool IsMovableHeading => !IsPreamble && !IsQuickThoughts;
     public bool ShowHeading => !IsPreamble;
     public bool ShowRegularBody => !IsQuickThoughts;
     public bool ShowQuickThoughts => IsQuickThoughts;
