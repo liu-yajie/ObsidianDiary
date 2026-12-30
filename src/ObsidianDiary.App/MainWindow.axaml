@@ -234,12 +234,17 @@
 
                   <StackPanel IsVisible="{Binding ShowQuickThoughts}"
                               Spacing="4">
-                    <ItemsControl ItemsSource="{Binding QuickThoughts}">
+                    <ItemsControl ItemsSource="{Binding QuickThoughts}"
+                                  Margin="-2,0">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                          <StackPanel Spacing="2" />
+                        </ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
                       <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="local:QuickThoughtRowViewModel">
                           <Border Classes="record-row quick-thought-row">
-                            <Grid ColumnDefinitions="Auto,*,20"
-                                  ColumnSpacing="4">
+                            <Grid ColumnDefinitions="Auto,*,16">
                             <TextBox Classes="record-inline-text"
                                      Text="{Binding Time, Mode=TwoWay}"
                                      IsVisible="{Binding IsStructured}"
@@ -326,15 +331,19 @@
                        TextWrapping="Wrap" />
 
             <ItemsControl ItemsSource="{Binding TimeGrid.Rows}"
-                          Margin="-4,0"
+                          Margin="-2,0"
                           HorizontalAlignment="Stretch">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Spacing="2" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="local:TimeGridRowViewModel">
                   <Border Classes="record-row time-grid-line"
                           GotFocus="OnTimeGridRowGotFocus"
                           LostFocus="OnTimeGridRowLostFocus">
-                    <Grid ColumnDefinitions="20,94,Auto,*,20"
-                          ColumnSpacing="2">
+                    <Grid ColumnDefinitions="20,94,Auto,*,16">
                       <TextBlock Text="{Binding Marker}"
                                  FontFamily="Segoe UI Emoji"
                                  FontSize="16"
