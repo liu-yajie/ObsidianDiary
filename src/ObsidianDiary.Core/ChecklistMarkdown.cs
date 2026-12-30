@@ -13,8 +13,10 @@ public sealed record ExtractedChecklistTasks(
 
 public static partial class ChecklistMarkdown
 {
-    public const char UncheckedMarker = '\u2610';
-    public const char CheckedMarker = '\u2611';
+    public const char TaskSlot = '\u3000';
+    public const char UncheckedMarker = '\u200B';
+    public const char CheckedMarker = '\u200C';
+    public const int TaskPrefixLength = 3;
 
     public static string ToEditorText(string markdown)
     {
@@ -56,6 +58,7 @@ public static partial class ChecklistMarkdown
                 ? CheckedMarker
                 : UncheckedMarker;
             lines[index] = match.Groups["indent"].Value
+                           + TaskSlot
                            + marker
                            + " "
                            + match.Groups["content"].Value;
@@ -99,7 +102,7 @@ public static partial class ChecklistMarkdown
             {
                 continue;
             }
-            var state = match.Groups["marker"].Value[0] == CheckedMarker ? "x" : " ";
+            var state = match.Groups["state"].Value[0] == CheckedMarker ? "x" : " ";
             lines[index] = match.Groups["indent"].Value
                            + "- ["
                            + state
@@ -165,7 +168,7 @@ public static partial class ChecklistMarkdown
         var indentLength = CountIndent(lineText);
         if (TryGetTaskPrefix(lineText, indentLength))
         {
-            var markerIndex = line.Start + indentLength;
+            var markerIndex = line.Start + indentLength + 1;
             var marker = text[markerIndex] == CheckedMarker
                 ? UncheckedMarker
                 : CheckedMarker;
@@ -182,6 +185,7 @@ public static partial class ChecklistMarkdown
                 ? CheckedMarker
                 : UncheckedMarker;
             var replaced = markdownMatch.Groups["indent"].Value
+                           + TaskSlot
                            + marker
                            + " "
                            + markdownMatch.Groups["content"].Value;
@@ -193,7 +197,7 @@ public static partial class ChecklistMarkdown
         }
 
         var insertAt = line.Start + indentLength;
-        var prefix = UncheckedMarker + " ";
+        var prefix = TaskSlot.ToString() + UncheckedMarker + " ";
         var nextCaret = caretIndex < insertAt
             ? insertAt + prefix.Length
             : caretIndex + prefix.Length;
@@ -215,7 +219,7 @@ public static partial class ChecklistMarkdown
             return new ChecklistEditResult(text, caretIndex, false);
         }
 
-        var contentStart = line.Start + indentLength + 2;
+        var contentStart = line.Start + indentLength + TaskPrefixLength;
         var content = text[contentStart..line.End];
         if (string.IsNullOrWhiteSpace(content))
         {
@@ -225,7 +229,11 @@ public static partial class ChecklistMarkdown
                 true);
         }
 
-        var insertion = "\n" + lineText[..indentLength] + UncheckedMarker + " ";
+        var insertion = "\n"
+                        + lineText[..indentLength]
+                        + TaskSlot
+                        + UncheckedMarker
+                        + " ";
         return new ChecklistEditResult(
             text.Insert(caretIndex, insertion),
             caretIndex + insertion.Length,
@@ -243,13 +251,14 @@ public static partial class ChecklistMarkdown
         var indentLength = CountIndent(lineText);
         var markerStart = line.Start + indentLength;
         if (!TryGetTaskPrefix(lineText, indentLength)
-            || (caretIndex != markerStart + 1 && caretIndex != markerStart + 2))
+            || (caretIndex != markerStart + 2
+                && caretIndex != markerStart + TaskPrefixLength))
         {
             return new ChecklistEditResult(text, caretIndex, false);
         }
 
         return new ChecklistEditResult(
-            text.Remove(markerStart, 2),
+            text.Remove(markerStart, TaskPrefixLength),
             markerStart,
             true);
     }
@@ -276,7 +285,7 @@ public static partial class ChecklistMarkdown
             return new ChecklistEditResult(text, caretIndex, false);
         }
 
-        var replacement = UncheckedMarker + " ";
+        var replacement = TaskSlot.ToString() + UncheckedMarker + " ";
         return new ChecklistEditResult(
             text[..triggerStart] + replacement + text[caretIndex..],
             triggerStart + replacement.Length,
@@ -306,7 +315,7 @@ public static partial class ChecklistMarkdown
     {
         var indentLength = CountIndent(editorLine);
         return TryGetTaskPrefix(editorLine, indentLength)
-               && editorLine[indentLength] == CheckedMarker;
+               && editorLine[indentLength + 1] == CheckedMarker;
     }
 
     private static string Normalize(string text) =>
@@ -332,9 +341,10 @@ public static partial class ChecklistMarkdown
     }
 
     private static bool TryGetTaskPrefix(string line, int indentLength) =>
-        indentLength + 1 < line.Length
-        && line[indentLength] is UncheckedMarker or CheckedMarker
-        && line[indentLength + 1] == ' ';
+        indentLength + TaskPrefixLength <= line.Length
+        && line[indentLength] == TaskSlot
+        && line[indentLength + 1] is UncheckedMarker or CheckedMarker
+        && line[indentLength + 2] == ' ';
 
     private static bool TryReadFence(string trimmed, out char character, out int length)
     {
@@ -356,6 +366,6 @@ public static partial class ChecklistMarkdown
     [GeneratedRegex("^(?<indent>[ \\t]*)- \\[(?<state>[ xX])\\] (?<content>.*)$")]
     private static partial Regex MarkdownTaskRegex();
 
-    [GeneratedRegex("^(?<indent>[ \\t]*)(?<marker>[\\u2610\\u2611]) (?<content>.*)$")]
+    [GeneratedRegex("^(?<indent>[ \\t]*)\\u3000(?<state>[\\u200B\\u200C]) (?<content>.*)$")]
     private static partial Regex EditorTaskRegex();
 }

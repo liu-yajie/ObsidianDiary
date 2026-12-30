@@ -224,13 +224,15 @@
                     </Button>
                   </Grid>
 
-                  <TextBox Classes="body"
-                           Text="{Binding EditorBody, Mode=TwoWay}"
-                           IsVisible="{Binding IsBodyEditorVisible}"
-                           Tag="regular-body"
-                           MinHeight="28"
-                           LostFocus="OnBodyLostFocus"
-                           AutomationProperties.Name="模块正文" />
+                  <Grid IsVisible="{Binding IsBodyEditorVisible}">
+                    <TextBox Classes="body"
+                             Text="{Binding EditorBody, Mode=TwoWay}"
+                             Tag="regular-body"
+                             MinHeight="28"
+                             LostFocus="OnBodyLostFocus"
+                             AutomationProperties.Name="模块正文" />
+                    <local:ChecklistOverlay />
+                  </Grid>
 
                   <StackPanel IsVisible="{Binding ShowQuickThoughts}"
                               Spacing="4">

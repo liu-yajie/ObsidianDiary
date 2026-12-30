@@ -53,10 +53,6 @@ internal sealed partial class MainWindow : Window
             TextInputEvent,
             OnBodyTextInput,
             RoutingStrategies.Tunnel);
-        AddHandler(
-            PointerPressedEvent,
-            OnBodyPointerPressed,
-            RoutingStrategies.Tunnel);
         if (double.TryParse(
                 Environment.GetEnvironmentVariable("OBSIDIAN_DIARY_WINDOW_WIDTH"),
                 out var testWidth))

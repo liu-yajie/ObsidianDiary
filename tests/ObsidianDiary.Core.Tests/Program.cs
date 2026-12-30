@@ -334,38 +334,40 @@ static Task TestTimeGridMarkdown()
 
 static Task TestChecklistEditing()
 {
+    const string todo = "\u3000\u200B ";
+    const string done = "\u3000\u200C ";
     const string markdown = "- [ ] 买菜\n- [x] 整理需求\n普通文字";
     var editor = ChecklistMarkdown.ToEditorText(markdown);
-    Equal("☐ 买菜\n☑ 整理需求\n普通文字", editor);
+    Equal(todo + "买菜\n" + done + "整理需求\n普通文字", editor);
     Equal(markdown, ChecklistMarkdown.ToMarkdownText(editor));
 
     var created = ChecklistMarkdown.ToggleTaskAtCaret("写周报", 2);
     True(created.Handled);
-    Equal("☐ 写周报", created.Text);
-    Equal(4, created.CaretIndex);
+    Equal(todo + "写周报", created.Text);
+    Equal(5, created.CaretIndex);
 
     var completed = ChecklistMarkdown.ToggleTaskAtCaret(created.Text, created.CaretIndex);
-    Equal("☑ 写周报", completed.Text);
+    Equal(done + "写周报", completed.Text);
 
-    var next = ChecklistMarkdown.ContinueWithEnter("☐ 买菜", 4);
+    var next = ChecklistMarkdown.ContinueWithEnter(todo + "买菜", todo.Length + 2);
     True(next.Handled);
-    Equal("☐ 买菜\n☐ ", next.Text);
-    Equal(7, next.CaretIndex);
+    Equal(todo + "买菜\n" + todo, next.Text);
+    Equal(todo.Length + 2 + 1 + todo.Length, next.CaretIndex);
 
-    var exited = ChecklistMarkdown.ContinueWithEnter("☐ ", 2);
+    var exited = ChecklistMarkdown.ContinueWithEnter(todo, todo.Length);
     True(exited.Handled);
     Equal(string.Empty, exited.Text);
     Equal(0, exited.CaretIndex);
 
-    var plain = ChecklistMarkdown.RemovePrefixFromBackspace("☐ 买菜", 2);
+    var plain = ChecklistMarkdown.RemovePrefixFromBackspace(todo + "买菜", todo.Length);
     True(plain.Handled);
     Equal("买菜", plain.Text);
     Equal(0, plain.CaretIndex);
 
     var expanded = ChecklistMarkdown.TryExpandShorthand("[]", 2, " ");
     True(expanded.Handled);
-    Equal("☐ ", expanded.Text);
-    Equal(2, expanded.CaretIndex);
+    Equal(todo, expanded.Text);
+    Equal(todo.Length, expanded.CaretIndex);
 
     const string fenced = "```\n- [ ] 示例\n```";
     Equal(fenced, ChecklistMarkdown.ToEditorText(fenced));
